@@ -2,11 +2,13 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Wifi, Gauge, Search, Tv, Sparkles, ArrowRight } from 'lucide-react';
+import { Wifi, Gauge, Tv, Sparkles, ArrowRight } from 'lucide-react';
+import PostcodeLocationPicker from '@/components/PostcodeLocationPicker';
 
 export default function BroadbandLanding() {
   const router = useRouter();
   const [postcode, setPostcode] = useState('');
+  const [selectedAddress, setSelectedAddress] = useState('');
   const [error, setError] = useState('');
   const [speedTestRunning, setSpeedTestRunning] = useState(false);
   const [speedResult, setSpeedResult] = useState<number | null>(null);
@@ -17,7 +19,12 @@ export default function BroadbandLanding() {
       setError('Please enter a valid UK postcode (e.g. SW1A 1AA)');
       return;
     }
-    router.push(`/broadband/results?postcode=${encodeURIComponent(postcode.trim().toUpperCase())}`);
+    if (!selectedAddress.trim()) {
+      setError('Please select your address from the list below before continuing.');
+      return;
+    }
+    const addressQuery = `&address=${encodeURIComponent(selectedAddress)}`;
+    router.push(`/broadband/results?postcode=${encodeURIComponent(postcode.trim().toUpperCase())}${addressQuery}`);
   };
 
   const runSpeedTest = () => {
@@ -61,20 +68,14 @@ export default function BroadbandLanding() {
               </p>
 
               <form onSubmit={handleSubmit} className="postcode-form">
-                <div className="postcode-input-group">
-                  <Search className="postcode-icon" size={20} />
-                  <input
-                    type="text"
-                    className="postcode-input"
-                    placeholder="e.g. SW1A 1AA or M1 1AG"
-                    value={postcode}
-                    onChange={(e) => {
-                      setPostcode(e.target.value);
-                      setError('');
-                    }}
-                  />
-                </div>
-                {error && <span style={{ color: '#ef4444', fontSize: '0.85rem', fontWeight: 600 }}>{error}</span>}
+                <PostcodeLocationPicker
+                  postcode={postcode}
+                  onPostcodeChange={setPostcode}
+                  selectedAddress={selectedAddress}
+                  onAddressChange={setSelectedAddress}
+                  error={error}
+                  onClearError={() => setError('')}
+                />
 
                 <button type="submit" className="btn-hero-action">
                   Compare Broadband Deals <ArrowRight size={18} />

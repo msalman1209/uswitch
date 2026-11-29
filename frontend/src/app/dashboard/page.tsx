@@ -34,6 +34,12 @@ ChartJS.register(
 );
 
 import { API_BASE } from '@/lib/api';
+import {
+  clearAuthSession,
+  getAuthToken,
+  getStoredUser,
+  setAuthSession,
+} from '@/lib/auth';
 
 export default function DashboardPage() {
   return (
@@ -54,6 +60,7 @@ function Dashboard() {
   const [smartMeterData, setSmartMeterData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [mounted, setMounted] = useState(false);
+  const [loadError, setLoadError] = useState('');
 
   // Profile Edit State
   const [firstName, setFirstName] = useState('');
@@ -69,10 +76,11 @@ function Dashboard() {
   // Check login and fetch details
   useEffect(() => {
     if (!mounted) return;
-    
-    const token = (localStorage.getItem('nexgen_token') || localStorage.getItem('uswitch_token'));
+
+    const token = getAuthToken();
     if (!token) {
-      router.push('/login?redirect=/dashboard');
+      clearAuthSession();
+      router.replace('/login?redirect=/dashboard');
       return;
     }
 
@@ -81,53 +89,85 @@ function Dashboard() {
         // 1. Check for temporary switch in session storage first
         const tempSwitch = sessionStorage.getItem('nexgen_temp_switch') || sessionStorage.getItem('uswitch_temp_switch');
         if (tempSwitch) {
-          const switchObj = JSON.parse(tempSwitch);
-          const saveRes = await fetch(`${API_BASE}/comparisons/save`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${token}`
-            },
-            body: JSON.stringify(switchObj)
-          });
-          if (saveRes.ok) {
-            alert(`Your switch to ${switchObj.supplierName} has been synchronized and saved to your account!`);
+          try {
+            const switchObj = JSON.parse(tempSwitch);
+            const saveRes = await fetch(`${API_BASE}/comparisons/save`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+              },
+              body: JSON.stringify(switchObj)
+            });
+            if (saveRes.ok) {
+              alert(`Your switch to ${switchObj.supplierName} has been synchronized and saved to your account!`);
+            }
+          } catch (syncErr) {
+            console.warn('Temp switch sync warning:', syncErr);
+          } finally {
+            sessionStorage.removeItem('nexgen_temp_switch');
+            sessionStorage.removeItem('uswitch_temp_switch');
           }
-          sessionStorage.removeItem('nexgen_temp_switch');
-          sessionStorage.removeItem('uswitch_temp_switch');
         }
 
         // 2. Fetch User Profile
         const profileRes = await fetch(`${API_BASE}/auth/profile`, {
           headers: { 'Authorization': `Bearer ${token}` }
         });
-        if (!profileRes.ok) throw new Error('Auth failed');
+
+        if (profileRes.status === 401 || profileRes.status === 403 || profileRes.status === 404) {
+          clearAuthSession();
+          router.replace('/login?redirect=/dashboard');
+          return;
+        }
+
+        if (!profileRes.ok) {
+          throw new Error(`Profile request failed (${profileRes.status})`);
+        }
+
         const profileData = await profileRes.json();
         setProfile(profileData);
-        setFirstName(profileData.firstName);
-        setLastName(profileData.lastName);
+        setFirstName(profileData.firstName || '');
+        setLastName(profileData.lastName || '');
         setPhone(profileData.phone || '');
         setPostcode(profileData.postcode || '');
 
-        // 3. Fetch Saved Deals / Switches
-        const switchesRes = await fetch(`${API_BASE}/deals/saved`, {
-          headers: { 'Authorization': `Bearer ${token}` }
-        });
-        const switchesData = await switchesRes.json();
-        setSwitches(switchesData);
+        // 3. Fetch Saved Deals / Switches (non-fatal if empty/unavailable)
+        try {
+          const switchesRes = await fetch(`${API_BASE}/deals/saved`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+          });
+          if (switchesRes.ok) {
+            const switchesData = await switchesRes.json();
+            if (Array.isArray(switchesData)) setSwitches(switchesData);
+          }
+        } catch (dealErr) {
+          console.warn('Saved deals fetch notice:', dealErr);
+        }
 
-        // 4. Fetch NexTrack Smart Meter Usage
-        const usageRes = await fetch(`${API_BASE}/utrack/usage`, {
-          headers: { 'Authorization': `Bearer ${token}` }
-        });
-        const usageData = await usageRes.json();
-        setSmartMeterData(usageData);
-
+        // 4. Fetch NexTrack Smart Meter Usage (non-fatal if empty/unavailable)
+        try {
+          const usageRes = await fetch(`${API_BASE}/utrack/usage`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+          });
+          if (usageRes.ok) {
+            const usageData = await usageRes.json();
+            if (Array.isArray(usageData)) setSmartMeterData(usageData);
+          }
+        } catch (usageErr) {
+          console.warn('Smart meter fetch notice:', usageErr);
+        }
       } catch (err) {
-        console.error(err);
-        localStorage.removeItem('uswitch_token');
-        localStorage.removeItem('uswitch_user');
-        router.push('/login');
+        console.error('Dashboard load error:', err);
+        const cachedUser = getStoredUser<{ firstName?: string; lastName?: string; phone?: string; postcode?: string }>();
+        if (cachedUser) {
+          setProfile(cachedUser);
+          setFirstName(cachedUser.firstName || '');
+          setLastName(cachedUser.lastName || '');
+          setPhone(cachedUser.phone || '');
+          setPostcode(cachedUser.postcode || '');
+        }
+        setLoadError('Could not refresh live account data from server. Please check your connection or retry.');
       } finally {
         setLoading(false);
       }
@@ -139,7 +179,7 @@ function Dashboard() {
   // Simulate advancing the switch timeline status
   const handleAdvanceSwitch = async (id: number, currentStatus: string) => {
     const nextStatus = currentStatus === 'saved' ? 'switching' : 'completed';
-    const token = (localStorage.getItem('nexgen_token') || localStorage.getItem('uswitch_token'));
+    const token = getAuthToken();
     
     try {
       const response = await fetch(`${API_BASE}/deals/saved/${id}`, {
@@ -163,8 +203,13 @@ function Dashboard() {
   const handleUpdateProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     setProfileSuccess('');
-    const token = (localStorage.getItem('nexgen_token') || localStorage.getItem('uswitch_token'));
-    
+    const token = getAuthToken();
+    if (!token) {
+      clearAuthSession();
+      router.replace('/login?redirect=/dashboard');
+      return;
+    }
+
     try {
       const response = await fetch(`${API_BASE}/auth/profile`, {
         method: 'PUT',
@@ -177,8 +222,7 @@ function Dashboard() {
       const data = await response.json();
       if (response.ok) {
         setProfile(data);
-        localStorage.setItem('nexgen_user', JSON.stringify(data));
-        localStorage.setItem('uswitch_user', JSON.stringify(data));
+        setAuthSession(token, data);
         setProfileSuccess('Profile updated successfully!');
       } else {
         alert(data.error || 'Failed to update profile');
@@ -237,6 +281,38 @@ function Dashboard() {
 
   return (
     <div className="dashboard-layout container">
+      {loadError && (
+        <div
+          className="alert-box warning"
+          style={{ marginBottom: '20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <AlertTriangle size={18} />
+            <span>{loadError}</span>
+          </div>
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="btn-outline"
+              style={{ padding: '6px 12px', fontSize: '0.8rem' }}
+            >
+              Retry
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                clearAuthSession();
+                router.replace('/login?redirect=/dashboard');
+              }}
+              className="btn-outline"
+              style={{ padding: '6px 12px', fontSize: '0.8rem' }}
+            >
+              Sign Out
+            </button>
+          </div>
+        </div>
+      )}
       <div className="dashboard-grid">
         
         {/* Navigation Sidebar */}

@@ -2,7 +2,8 @@
 
 import React, { useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Zap, Flame, ShieldCheck, Search, ArrowRight, Leaf, RefreshCw, Building, Home } from 'lucide-react';
+import { Zap, Flame, ShieldCheck, ArrowRight, Leaf, RefreshCw, Building, Home } from 'lucide-react';
+import PostcodeLocationPicker from '@/components/PostcodeLocationPicker';
 
 export default function EnergyLandingPage() {
   return (
@@ -27,6 +28,7 @@ function EnergyLanding() {
   const [customerType, setCustomerType] = useState<'residential' | 'business'>(initialType);
   const [fuelType, setFuelType] = useState<'both' | 'electricity' | 'gas'>(initialFuel);
   const [postcode, setPostcode] = useState(initialPostcode);
+  const [selectedAddress, setSelectedAddress] = useState('');
   const [error, setError] = useState('');
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -35,7 +37,12 @@ function EnergyLanding() {
       setError('Please enter a valid UK postcode (e.g. SW1A 1AA)');
       return;
     }
-    router.push(`/energy/journey?postcode=${encodeURIComponent(postcode.trim().toUpperCase())}&fuel=${fuelType}&type=${customerType}`);
+    if (!selectedAddress.trim()) {
+      setError('Please select your address from the list below before continuing.');
+      return;
+    }
+    const addressQuery = `&address=${encodeURIComponent(selectedAddress)}`;
+    router.push(`/energy/journey?postcode=${encodeURIComponent(postcode.trim().toUpperCase())}&fuel=${fuelType}&type=${customerType}${addressQuery}`);
   };
 
   return (
@@ -146,20 +153,15 @@ function EnergyLanding() {
               </div>
 
               <form onSubmit={handleSubmit} className="postcode-form">
-                <div className="postcode-input-group">
-                  <Search className="postcode-icon" size={20} />
-                  <input
-                    type="text"
-                    className="postcode-input"
-                    placeholder="Enter Postcode (e.g. SW1A 1AA)"
-                    value={postcode}
-                    onChange={(e) => {
-                      setPostcode(e.target.value);
-                      setError('');
-                    }}
-                  />
-                </div>
-                {error && <span style={{ color: '#ef4444', fontSize: '0.85rem', fontWeight: 600 }}>{error}</span>}
+                <PostcodeLocationPicker
+                  postcode={postcode}
+                  onPostcodeChange={setPostcode}
+                  selectedAddress={selectedAddress}
+                  onAddressChange={setSelectedAddress}
+                  customerType={customerType}
+                  error={error}
+                  onClearError={() => setError('')}
+                />
 
                 <button type="submit" className="btn-hero-action">
                   Find Cheaper Energy <ArrowRight size={18} />

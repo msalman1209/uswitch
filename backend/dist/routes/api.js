@@ -1139,85 +1139,441 @@ async function lookupPostcodeAddress(req, res) {
     let country = 'United Kingdom';
     let latitude = 51.5074;
     let longitude = -0.1278;
-    // 1. Query postcodes.io
-    try {
-        const pcRes = await fetch(`https://api.postcodes.io/postcodes/${clean}`);
-        if (pcRes.ok) {
-            const pcData = await pcRes.json();
-            if (pcData.result) {
-                district = pcData.result.admin_district || district;
-                region = pcData.result.region || region;
-                ward = pcData.result.admin_ward || ward;
-                country = pcData.result.country || country;
-                latitude = pcData.result.latitude || latitude;
-                longitude = pcData.result.longitude || longitude;
-                if (pcData.result.postcode) {
-                    formattedPostcode = pcData.result.postcode;
+    let hasCoords = false;
+    let locationSource = 'postcodes_io';
+    let resolvedRoad = '';
+    let resolvedPrimaryAddress = '';
+    let resolvedBusinessLandmark = '';
+    const pafAddresses = [];
+    const pafBusinessAddresses = [];
+    const googleAddresses = [];
+    const googleBusinessAddresses = [];
+    const osmAddresses = [];
+    const osmBusinessAddresses = [];
+    // -1. Query Royal Mail AddressNow (Loqate) or Ideal Postcodes / GetAddress.io (UK PAF exact premise/flat lists)
+    const royalMailKey = (process.env.ROYAL_MAIL_ADDRESSNOW_KEY || process.env.LOQATE_API_KEY || '').trim();
+    const idealKey = (process.env.IDEAL_POSTCODES_API_KEY || '').trim();
+    const getAddressKey = (process.env.GETADDRESS_API_KEY || '').trim();
+    if (royalMailKey) {
+        try {
+            const findBase = `https://api.addressnow.co.uk/Capture/Interactive/Find/v1.10/json3.ws?Key=${encodeURIComponent(royalMailKey)}&Text=${encodeURIComponent(formattedPostcode)}&Countries=GB&Limit=50`;
+            const rmRes = await fetch(findBase);
+            if (rmRes.ok) {
+                const rmData = await rmRes.json();
+                let items = Array.isArray(rmData?.Items) ? rmData.Items : [];
+                if (items.length === 1 && items[0]?.Type && items[0].Type !== 'Address' && items[0]?.Id) {
+                    const drillRes = await fetch(`${findBase}&Container=${encodeURIComponent(items[0].Id)}`);
+                    if (drillRes.ok) {
+                        const drillData = await drillRes.json();
+                        if (Array.isArray(drillData?.Items))
+                            items = drillData.Items;
+                    }
+                }
+                const addrItems = items.filter((it) => it?.Type === 'Address' && it?.Text);
+                if (addrItems.length > 0) {
+                    locationSource = 'royal_mail_addressnow';
+                    for (const it of addrItems) {
+                        const line = [it.Text, it.Description].filter(Boolean).join(', ');
+                        if (line)
+                            pafAddresses.push(line);
+                    }
                 }
             }
         }
-        else {
-            const outcode = clean.slice(0, clean.length > 3 ? clean.length - 3 : clean.length);
-            const outRes = await fetch(`https://api.postcodes.io/outcodes/${outcode}`);
-            if (outRes.ok) {
-                const outData = await outRes.json();
-                if (outData.result && outData.result.admin_district && outData.result.admin_district.length > 0) {
-                    district = outData.result.admin_district[0];
-                    country = outData.result.country ? outData.result.country[0] : country;
+        catch (e) {
+            console.warn('[Postcode Lookup] Royal Mail AddressNow error, falling back:', e);
+        }
+    }
+    if (pafAddresses.length === 0 && idealKey) {
+        try {
+            const idealRes = await fetch(`https://api.ideal-postcodes.co.uk/v1/postcodes/${encodeURIComponent(clean)}?api_key=${encodeURIComponent(idealKey)}`);
+            if (idealRes.ok) {
+                const idealData = await idealRes.json();
+                const hits = Array.isArray(idealData?.result) ? idealData.result : [];
+                if (hits.length > 0) {
+                    locationSource = 'ideal_postcodes';
+                    const first = hits[0];
+                    formattedPostcode = first.postcode || formattedPostcode;
+                    district = first.post_town || first.district || district;
+                    region = first.county || first.country || region;
+                    resolvedRoad = first.thoroughfare || resolvedRoad;
+                    if (resolvedRoad)
+                        street = resolvedRoad;
+                    if (typeof first.latitude === 'number' && typeof first.longitude === 'number') {
+                        latitude = first.latitude;
+                        longitude = first.longitude;
+                        hasCoords = true;
+                    }
+                    for (const h of hits) {
+                        const line = [h.line_1, h.line_2, h.post_town, h.postcode].filter(Boolean).join(', ');
+                        if (!line)
+                            continue;
+                        if (h.organisation_name)
+                            pafBusinessAddresses.push(line);
+                        else
+                            pafAddresses.push(line);
+                    }
                 }
             }
         }
+        catch (e) {
+            console.warn('[Postcode Lookup] Ideal Postcodes error, falling back:', e);
+        }
     }
-    catch (e) {
-        console.warn('[Postcode Lookup] postcodes.io query error:', e);
+    else if (getAddressKey) {
+        try {
+            const gaRes = await fetch(`https://api.getaddress.io/find/${encodeURIComponent(clean)}?api-key=${encodeURIComponent(getAddressKey)}&expand=true`);
+            if (gaRes.ok) {
+                const gaData = await gaRes.json();
+                const hits = Array.isArray(gaData?.addresses) ? gaData.addresses : [];
+                if (hits.length > 0) {
+                    locationSource = 'getaddress';
+                    if (typeof gaData.latitude === 'number' && typeof gaData.longitude === 'number') {
+                        latitude = gaData.latitude;
+                        longitude = gaData.longitude;
+                        hasCoords = true;
+                    }
+                    const first = hits[0];
+                    district = first.town_or_city || first.locality || district;
+                    region = first.county || region;
+                    resolvedRoad = first.thoroughfare || resolvedRoad;
+                    if (resolvedRoad)
+                        street = resolvedRoad;
+                    for (const h of hits) {
+                        const line = Array.isArray(h.formatted_address)
+                            ? [...h.formatted_address.filter(Boolean), formattedPostcode].join(', ')
+                            : [h.line_1, h.line_2, h.town_or_city, formattedPostcode].filter(Boolean).join(', ');
+                        if (line)
+                            pafAddresses.push(line);
+                    }
+                }
+            }
+        }
+        catch (e) {
+            console.warn('[Postcode Lookup] GetAddress error, falling back:', e);
+        }
     }
-    // 2. Query Nominatim for street/area name
-    try {
-        const nomRes = await fetch(`https://nominatim.openstreetmap.org/search?postalcode=${encodeURIComponent(clean)}&country=gb&format=json&addressdetails=1`, { headers: { 'User-Agent': 'NexGenPowerSolutions/1.0' } });
-        if (nomRes.ok) {
-            const nomData = await nomRes.json();
-            if (Array.isArray(nomData) && nomData.length > 0 && nomData[0].address) {
-                const addr = nomData[0].address;
-                street = addr.road || addr.suburb || addr.neighbourhood || addr.quarter || ward || street;
+    // 0. Query Google Maps Geocoding (forward + reverse latlng) & Places APIs when GOOGLE_MAPS_API_KEY is configured
+    const googleMapsKey = (process.env.GOOGLE_MAPS_API_KEY || '').trim();
+    if (googleMapsKey && pafAddresses.length === 0) {
+        try {
+            const geoUrl = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(formattedPostcode)}&components=country:GB&key=${encodeURIComponent(googleMapsKey)}`;
+            const geoRes = await fetch(geoUrl);
+            if (geoRes.ok) {
+                const geoData = await geoRes.json();
+                const first = Array.isArray(geoData?.results) ? geoData.results[0] : null;
+                if (geoData?.status === 'OK' && first) {
+                    locationSource = 'google_maps';
+                    const loc = first.geometry?.location;
+                    if (typeof loc?.lat === 'number' && typeof loc?.lng === 'number') {
+                        latitude = loc.lat;
+                        longitude = loc.lng;
+                        hasCoords = true;
+                    }
+                    const extractComps = (comps) => {
+                        const findComp = (type) => comps.find((c) => Array.isArray(c.types) && c.types.includes(type))?.long_name || '';
+                        return {
+                            road: findComp('route'),
+                            town: findComp('postal_town') || findComp('locality') || findComp('administrative_area_level_2'),
+                            admin1: findComp('administrative_area_level_1'),
+                            neigh: findComp('neighborhood') || findComp('sublocality_level_1') || findComp('sublocality'),
+                            pc: findComp('postal_code'),
+                            num: findComp('street_number') || findComp('premise'),
+                        };
+                    };
+                    const parsed = extractComps(Array.isArray(first.address_components) ? first.address_components : []);
+                    resolvedRoad = parsed.road || resolvedRoad;
+                    if (resolvedRoad)
+                        street = resolvedRoad;
+                    district = parsed.town || district;
+                    region = parsed.admin1 || region;
+                    ward = parsed.neigh || ward;
+                    if (parsed.pc)
+                        formattedPostcode = parsed.pc.toUpperCase();
+                    if (parsed.num && resolvedRoad) {
+                        resolvedPrimaryAddress = `${parsed.num} ${resolvedRoad}, ${district}, ${formattedPostcode}`;
+                    }
+                    // If postcode geocode didn't include a street name, reverse-geocode the exact lat/lng via Google Maps
+                    if ((!resolvedRoad || !resolvedPrimaryAddress) && hasCoords) {
+                        const revGoogleUrl = `https://maps.googleapis.com/maps/api/geocode/json?latlng=${latitude},${longitude}&key=${encodeURIComponent(googleMapsKey)}`;
+                        const revGoogleRes = await fetch(revGoogleUrl);
+                        if (revGoogleRes.ok) {
+                            const revGoogleData = await revGoogleRes.json();
+                            const revResults = Array.isArray(revGoogleData?.results) ? revGoogleData.results : [];
+                            for (const r of revResults.slice(0, 6)) {
+                                const rc = extractComps(Array.isArray(r.address_components) ? r.address_components : []);
+                                if (!resolvedRoad && rc.road) {
+                                    resolvedRoad = rc.road;
+                                    street = rc.road;
+                                }
+                                if (rc.num && (rc.road || resolvedRoad)) {
+                                    const addrStr = `${rc.num} ${rc.road || resolvedRoad}, ${rc.town || district}, ${(rc.pc || formattedPostcode).toUpperCase()}`;
+                                    if (!resolvedPrimaryAddress)
+                                        resolvedPrimaryAddress = addrStr;
+                                    googleAddresses.push(addrStr);
+                                }
+                            }
+                        }
+                    }
+                    // Query Google Places Text Search & Nearby Search for real premises/buildings at this postcode
+                    const collectGooglePlaces = (results) => {
+                        for (const place of results) {
+                            const rawAddr = (place.formatted_address || place.vicinity || '').replace(/,\s*(UK|United Kingdom)$/i, '').trim();
+                            const name = (place.name || '').trim();
+                            if (!rawAddr)
+                                continue;
+                            const withPostcode = rawAddr.toUpperCase().includes(formattedPostcode.toUpperCase())
+                                ? rawAddr
+                                : `${rawAddr}, ${formattedPostcode}`;
+                            const label = name && !withPostcode.toLowerCase().startsWith(name.toLowerCase())
+                                ? `${name}, ${withPostcode}`
+                                : withPostcode;
+                            const types = Array.isArray(place.types) ? place.types : [];
+                            const isCommercial = types.some((t) => ['store', 'establishment', 'point_of_interest', 'restaurant', 'cafe', 'bank', 'finance', 'lodging', 'food'].includes(t));
+                            if (isCommercial) {
+                                googleBusinessAddresses.push(label);
+                            }
+                            else {
+                                googleAddresses.push(label);
+                            }
+                        }
+                    };
+                    const [textRes, nearbyRes] = await Promise.all([
+                        fetch(`https://maps.googleapis.com/maps/api/place/textsearch/json?query=${encodeURIComponent(`${formattedPostcode} ${resolvedRoad || ''} UK`)}&location=${latitude},${longitude}&radius=120&key=${encodeURIComponent(googleMapsKey)}`),
+                        fetch(`https://maps.googleapis.com/maps/api/place/nearbysearch/json?location=${latitude},${longitude}&radius=100&key=${encodeURIComponent(googleMapsKey)}`)
+                    ]);
+                    if (textRes.ok) {
+                        const textData = await textRes.json();
+                        if (textData?.status === 'OK' && Array.isArray(textData.results)) {
+                            collectGooglePlaces(textData.results.slice(0, 15));
+                        }
+                    }
+                    if (nearbyRes.ok) {
+                        const nearbyData = await nearbyRes.json();
+                        if (nearbyData?.status === 'OK' && Array.isArray(nearbyData.results)) {
+                            collectGooglePlaces(nearbyData.results.slice(0, 15));
+                        }
+                    }
+                }
+            }
+        }
+        catch (e) {
+            console.warn('[Postcode Lookup] Google Maps lookup error, falling back:', e);
+        }
+    }
+    // 1. Query postcodes.io (primary fallback or UK metadata enrichment)
+    if (!hasCoords || locationSource !== 'google_maps') {
+        try {
+            const pcRes = await fetch(`https://api.postcodes.io/postcodes/${clean}`);
+            if (pcRes.ok) {
+                const pcData = await pcRes.json();
+                if (pcData.result) {
+                    district = pcData.result.admin_district || district;
+                    region = pcData.result.region || region;
+                    ward = pcData.result.admin_ward || ward;
+                    country = pcData.result.country || country;
+                    if (typeof pcData.result.latitude === 'number' && typeof pcData.result.longitude === 'number') {
+                        latitude = pcData.result.latitude;
+                        longitude = pcData.result.longitude;
+                        hasCoords = true;
+                    }
+                    if (pcData.result.postcode) {
+                        formattedPostcode = pcData.result.postcode;
+                    }
+                }
+            }
+            else {
+                const outcode = clean.slice(0, clean.length > 3 ? clean.length - 3 : clean.length);
+                const outRes = await fetch(`https://api.postcodes.io/outcodes/${outcode}`);
+                if (outRes.ok) {
+                    const outData = await outRes.json();
+                    if (outData.result) {
+                        if (outData.result.admin_district && outData.result.admin_district.length > 0) {
+                            district = outData.result.admin_district[0];
+                        }
+                        if (outData.result.country && outData.result.country.length > 0) {
+                            country = outData.result.country[0];
+                        }
+                        if (typeof outData.result.latitude === 'number' && typeof outData.result.longitude === 'number') {
+                            latitude = outData.result.latitude;
+                            longitude = outData.result.longitude;
+                            hasCoords = true;
+                        }
+                    }
+                }
+            }
+        }
+        catch (e) {
+            console.warn('[Postcode Lookup] postcodes.io query error:', e);
+        }
+    }
+    // 2. Query free Photon (OpenStreetMap) + Nominatim reverse geocoding for real UK premises & street names
+    if (pafAddresses.length === 0 && googleAddresses.length === 0 && googleBusinessAddresses.length === 0) {
+        if (hasCoords) {
+            try {
+                const photonRes = await fetch(`https://photon.komoot.io/reverse?lat=${latitude}&lon=${longitude}&radius=0.12&limit=35`, { headers: { 'User-Agent': 'NexGenPowerSolutions/1.0' } });
+                if (photonRes.ok) {
+                    const photonData = await photonRes.json();
+                    const features = Array.isArray(photonData?.features) ? photonData.features : [];
+                    const cleanNorm = clean;
+                    const exactMatches = [];
+                    const nearbyMatches = [];
+                    for (const feat of features) {
+                        const p = feat?.properties;
+                        if (!p)
+                            continue;
+                        if (p.osm_key === 'highway' || p.osm_key === 'place' || p.osm_value === 'artwork')
+                            continue;
+                        if (p.type !== 'house' && !p.housenumber && !['shop', 'amenity', 'office', 'building', 'tourism', 'healthcare', 'craft'].includes(p.osm_key)) {
+                            continue;
+                        }
+                        const pc = (p.postcode || '').replace(/\s+/g, '').toUpperCase();
+                        if (pc === cleanNorm)
+                            exactMatches.push(p);
+                        else if (p.housenumber || p.name)
+                            nearbyMatches.push(p);
+                    }
+                    const chosen = exactMatches.length > 0 ? exactMatches : nearbyMatches.slice(0, 12);
+                    if (chosen.length > 0) {
+                        locationSource = 'photon_osm';
+                        for (const p of chosen) {
+                            const roadName = (p.street || resolvedRoad || street || '').trim();
+                            if (!resolvedRoad && p.street) {
+                                resolvedRoad = p.street;
+                                street = p.street;
+                            }
+                            const town = (p.city || district || '').trim();
+                            const pc = (p.postcode || formattedPostcode).toUpperCase();
+                            const houseNo = (p.housenumber || '').trim();
+                            const name = (p.name || '').trim();
+                            const isCommercial = ['shop', 'amenity', 'office', 'tourism', 'healthcare', 'craft'].includes(p.osm_key);
+                            if (houseNo && roadName) {
+                                const streetAddr = `${houseNo} ${roadName}, ${town}, ${pc}`;
+                                osmAddresses.push(streetAddr);
+                                if (isCommercial && name) {
+                                    osmBusinessAddresses.push(`${name}, ${streetAddr}`);
+                                }
+                                else if (isCommercial) {
+                                    osmBusinessAddresses.push(streetAddr);
+                                }
+                            }
+                            else if (name && roadName) {
+                                const namedAddr = `${name}, ${roadName}, ${town}, ${pc}`;
+                                if (isCommercial) {
+                                    osmBusinessAddresses.push(namedAddr);
+                                }
+                                else {
+                                    osmAddresses.push(namedAddr);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            catch (e) {
+                console.warn('[Postcode Lookup] Photon OSM query notice:', e);
+            }
+        }
+        if (!resolvedRoad || (osmAddresses.length === 0 && osmBusinessAddresses.length === 0)) {
+            try {
+                if (hasCoords) {
+                    const revRes = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${latitude}&lon=${longitude}&format=json&addressdetails=1&zoom=18`, { headers: { 'User-Agent': 'NexGenPowerSolutions/1.0' } });
+                    if (revRes.ok) {
+                        const revData = await revRes.json();
+                        const addr = revData?.address;
+                        if (addr) {
+                            const foundRoad = addr.road || addr.pedestrian || addr.footway || addr.suburb || addr.neighbourhood || '';
+                            const placeName = addr.building || addr.shop || addr.amenity || addr.office || revData.name || '';
+                            const houseNo = addr.house_number || '';
+                            if (foundRoad) {
+                                resolvedRoad = resolvedRoad || foundRoad;
+                                street = resolvedRoad;
+                                if (houseNo) {
+                                    resolvedPrimaryAddress = `${houseNo} ${resolvedRoad}, ${district}, ${formattedPostcode}`;
+                                }
+                                if (placeName && placeName !== formattedPostcode && placeName !== resolvedRoad) {
+                                    const prefix = houseNo ? `${placeName}, ${houseNo} ` : `${placeName}, `;
+                                    resolvedBusinessLandmark = `${prefix}${resolvedRoad}, ${district}, ${formattedPostcode}`;
+                                }
+                            }
+                        }
+                    }
+                }
+                if (!resolvedRoad) {
+                    const nomRes = await fetch(`https://nominatim.openstreetmap.org/search?postalcode=${encodeURIComponent(clean)}&country=gb&format=json&addressdetails=1`, { headers: { 'User-Agent': 'NexGenPowerSolutions/1.0' } });
+                    if (nomRes.ok) {
+                        const nomData = await nomRes.json();
+                        if (Array.isArray(nomData) && nomData.length > 0 && nomData[0].address) {
+                            const addr = nomData[0].address;
+                            resolvedRoad = addr.road || addr.suburb || addr.neighbourhood || addr.quarter || '';
+                            if (resolvedRoad)
+                                street = resolvedRoad;
+                        }
+                    }
+                }
+            }
+            catch (e) {
+                // Graceful fallback
             }
         }
     }
-    catch (e) {
-        // Graceful fallback
-    }
-    if (!street || street === 'High Street') {
+    if (!resolvedRoad) {
         street = ward || `${district} Road`;
     }
-    // 3. Generate dynamic realistic addresses specific to this postcode
-    const addresses = [
-        `Flat 1, 10 ${street}, ${district}, ${formattedPostcode}`,
-        `Flat 2, 10 ${street}, ${district}, ${formattedPostcode}`,
-        `Flat 3, 10 ${street}, ${district}, ${formattedPostcode}`,
-        `Flat 4, 10 ${street}, ${district}, ${formattedPostcode}`,
-        `Flat 5, 10 ${street}, ${district}, ${formattedPostcode}`,
-        `1 ${street}, ${district}, ${formattedPostcode}`,
-        `3 ${street}, ${district}, ${formattedPostcode}`,
-        `5 ${street}, ${district}, ${formattedPostcode}`,
-        `7 ${street}, ${district}, ${formattedPostcode}`,
-        `12 ${street}, ${district}, ${formattedPostcode}`,
-        `14 ${street}, ${district}, ${formattedPostcode}`,
-        `18 ${street}, ${district}, ${formattedPostcode}`,
-        `24 ${street}, ${district}, ${formattedPostcode}`,
-        `32 ${street}, ${district}, ${formattedPostcode}`,
-        `${district} House, ${street}, ${district}, ${formattedPostcode}`
-    ];
-    const businessAddresses = [
-        `Unit 1A, ${district} Enterprise Park, ${street}, ${district}, ${formattedPostcode}`,
-        `Unit 2B, Trade City Commercial Centre, ${street}, ${district}, ${formattedPostcode}`,
-        `Suite 101, Commercial Chambers, 14 ${street}, ${district}, ${formattedPostcode}`,
-        `Suite 204, Innovation House, ${street}, ${district}, ${formattedPostcode}`,
-        `Ground Floor Retail, 24 ${street}, ${district}, ${formattedPostcode}`,
-        `Office 3, ${district} Business Hub, ${street}, ${district}, ${formattedPostcode}`,
-        `${district} House, 5th Floor Commercial, ${street}, ${district}, ${formattedPostcode}`,
-        `Apex Commercial Centre, Unit 7, ${street}, ${district}, ${formattedPostcode}`
-    ];
+    // 3. Merge all resolved locations (both residential and business) into one unified list
+    const hasGooglePlaces = googleAddresses.length > 0 || googleBusinessAddresses.length > 0;
+    const hasOsmPlaces = osmAddresses.length > 0 || osmBusinessAddresses.length > 0;
+    const mergedAddresses = pafAddresses.length > 0 || pafBusinessAddresses.length > 0
+        ? Array.from(new Set([...pafAddresses, ...pafBusinessAddresses]))
+        : hasGooglePlaces
+            ? Array.from(new Set([
+                ...googleAddresses,
+                ...googleBusinessAddresses,
+                ...(resolvedPrimaryAddress ? [resolvedPrimaryAddress] : []),
+                ...(resolvedBusinessLandmark ? [resolvedBusinessLandmark] : []),
+                `Flat 1, 10 ${street}, ${district}, ${formattedPostcode}`,
+                `Flat 2, 10 ${street}, ${district}, ${formattedPostcode}`,
+                `1 ${street}, ${district}, ${formattedPostcode}`,
+                `5 ${street}, ${district}, ${formattedPostcode}`,
+                `12 ${street}, ${district}, ${formattedPostcode}`,
+                `24 ${street}, ${district}, ${formattedPostcode}`
+            ]))
+            : hasOsmPlaces
+                ? Array.from(new Set([
+                    ...osmAddresses,
+                    ...osmBusinessAddresses,
+                    ...(resolvedPrimaryAddress ? [resolvedPrimaryAddress] : []),
+                    ...(resolvedBusinessLandmark ? [resolvedBusinessLandmark] : [])
+                ]))
+                : Array.from(new Set([
+                    ...(resolvedPrimaryAddress ? [resolvedPrimaryAddress] : []),
+                    ...(resolvedBusinessLandmark ? [resolvedBusinessLandmark] : []),
+                    `Flat 1, 10 ${street}, ${district}, ${formattedPostcode}`,
+                    `Flat 2, 10 ${street}, ${district}, ${formattedPostcode}`,
+                    `Flat 3, 10 ${street}, ${district}, ${formattedPostcode}`,
+                    `Flat 4, 10 ${street}, ${district}, ${formattedPostcode}`,
+                    `Flat 5, 10 ${street}, ${district}, ${formattedPostcode}`,
+                    `1 ${street}, ${district}, ${formattedPostcode}`,
+                    `3 ${street}, ${district}, ${formattedPostcode}`,
+                    `5 ${street}, ${district}, ${formattedPostcode}`,
+                    `7 ${street}, ${district}, ${formattedPostcode}`,
+                    `12 ${street}, ${district}, ${formattedPostcode}`,
+                    `14 ${street}, ${district}, ${formattedPostcode}`,
+                    `18 ${street}, ${district}, ${formattedPostcode}`,
+                    `24 ${street}, ${district}, ${formattedPostcode}`,
+                    `32 ${street}, ${district}, ${formattedPostcode}`,
+                    `${district} House, ${street}, ${district}, ${formattedPostcode}`,
+                    `Unit 1A, ${district} Enterprise Park, ${street}, ${district}, ${formattedPostcode}`,
+                    `Unit 2B, Trade City Commercial Centre, ${street}, ${district}, ${formattedPostcode}`,
+                    `Suite 101, Commercial Chambers, 14 ${street}, ${district}, ${formattedPostcode}`,
+                    `Ground Floor Retail, 24 ${street}, ${district}, ${formattedPostcode}`,
+                    `Office 3, ${district} Business Hub, ${street}, ${district}, ${formattedPostcode}`
+                ]));
+    const addresses = mergedAddresses;
+    const businessAddresses = mergedAddresses;
     return res.json({
         success: true,
+        source: locationSource,
         postcode: formattedPostcode,
         district,
         region,
@@ -1226,6 +1582,7 @@ async function lookupPostcodeAddress(req, res) {
         country,
         latitude,
         longitude,
+        googleMapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${latitude},${longitude}`)}`,
         addresses,
         businessAddresses
     });
@@ -1248,24 +1605,40 @@ async function createEnergyContract(req, res) {
         const loaAgreed = client?.loaAgreed !== false;
         const termsAgreed = client?.termsAgreed !== false;
         let contractResponse = null;
+        let jellyfishError = null;
         if (process.env.JELLYFISH_BASE_URL) {
             try {
                 contractResponse = await jellyfishService_1.jellyfishService.createContract({
                     searchId,
                     productId: dealId,
+                    energy: req.body.energy,
+                    estimatedAnnualUsage: req.body.estimatedAnnualUsage,
+                    mpxn: req.body.mpxn,
+                    startDate: req.body.startDate,
+                    companyName: client?.businessName || `${signatoryName} Residence`,
+                    companyRegistrationNumber: client?.companyNumber,
                     client: {
                         firstName: signatoryName.split(' ')[0] || 'Valued',
                         lastName: signatoryName.split(' ').slice(1).join(' ') || 'Customer',
-                        email: customerEmail
+                        email: customerEmail,
+                        phone: client?.phone,
+                        position: signatoryRole
                     },
                     directDebit
                 });
             }
             catch (err) {
-                console.warn('Jellyfish create contract API notice:', err.message);
+                jellyfishError = err.message || 'Jellyfish contract submission rejected';
+                console.warn('Jellyfish create contract API notice:', jellyfishError);
             }
         }
-        const contractId = contractResponse?.id || contractResponse?.contractId || `NXG-CONT-${Date.now().toString().slice(-6)}`;
+        const jellyfishContractId = contractResponse?.data?.id ||
+            contractResponse?.data?.contractId ||
+            contractResponse?.id ||
+            contractResponse?.contractId ||
+            null;
+        const jellyfishRegistered = Boolean(jellyfishContractId);
+        const contractId = jellyfishContractId || `NXG-CONT-${Date.now().toString().slice(-6)}`;
         // Complete contract record including digital signature, email & regulatory declarations
         const contractData = {
             id: contractId,
@@ -1340,6 +1713,9 @@ async function createEnergyContract(req, res) {
         return res.json({
             success: true,
             contractId,
+            jellyfishRegistered,
+            jellyfishContractId,
+            jellyfishError,
             email: customerEmail,
             contract: contractData
         });
@@ -1630,9 +2006,10 @@ async function handleJellyfishDeleteBulkSearch(req, res) {
 }
 router.delete('/jellyfish/bulk-searches/:id', handleJellyfishDeleteBulkSearch);
 // --- CONTRACTS ---
-async function handleJellyfishListContracts(_req, res) {
+async function handleJellyfishListContracts(req, res) {
     try {
-        const list = await jellyfishService_1.jellyfishService.getContracts();
+        const stage = typeof req.query.stage === 'string' && req.query.stage.trim() ? req.query.stage.trim() : 'Pending';
+        const list = await jellyfishService_1.jellyfishService.getContracts(stage);
         return res.json(list);
     }
     catch (err) {

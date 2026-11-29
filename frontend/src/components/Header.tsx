@@ -3,11 +3,12 @@
 import React, { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
-import { 
-  Wifi, Zap, CreditCard, ChevronDown, 
-  User, LogOut, LayoutDashboard, Flame, Sun, Tv, 
+import {
+  Wifi, Zap, CreditCard, ChevronDown,
+  User, LogOut, LayoutDashboard, Flame, Sun, Tv,
   Home, Gauge, Sparkles, Menu, X, Shield
 } from 'lucide-react';
+import { clearAuthSession, getStoredUser } from '@/lib/auth';
 
 export default function Header() {
   const router = useRouter();
@@ -18,14 +19,7 @@ export default function Header() {
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
-    const storedUser = localStorage.getItem('nexgen_user') || localStorage.getItem('uswitch_user');
-    if (storedUser) {
-      try {
-        setUser(JSON.parse(storedUser));
-      } catch {
-        localStorage.removeItem('uswitch_user');
-      }
-    }
+    setUser(getStoredUser<{ firstName: string; lastName: string }>());
   }, [pathname]);
 
   // Close mega menu on route change
@@ -48,10 +42,7 @@ export default function Header() {
   };
 
   const handleLogout = () => {
-    localStorage.removeItem('nexgen_token');
-    localStorage.removeItem('nexgen_user');
-    localStorage.removeItem('uswitch_token');
-    localStorage.removeItem('uswitch_user');
+    clearAuthSession();
     setUser(null);
     router.push('/');
     router.refresh();

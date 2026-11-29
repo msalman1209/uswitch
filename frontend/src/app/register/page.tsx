@@ -5,7 +5,13 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ShieldCheck, Info } from 'lucide-react';
 
-import { API_BASE } from '@/lib/api';
+import { API_BASE, parseJsonResponse } from '@/lib/api';
+import {
+  clearAuthSession,
+  getAuthToken,
+  getSafeRedirectPath,
+  setAuthSession,
+} from '@/lib/auth';
 
 export default function RegisterPage() {
   return (
@@ -18,7 +24,7 @@ export default function RegisterPage() {
 function Register() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirect = searchParams.get('redirect') || '/dashboard';
+  const redirect = getSafeRedirectPath(searchParams.get('redirect'));
 
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -28,12 +34,30 @@ function Register() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  // If already logged in, redirect away
+  // Only redirect away if the stored token is verified against the backend
   useEffect(() => {
-    const token = (localStorage.getItem('nexgen_token') || localStorage.getItem('uswitch_token'));
-    if (token) {
-      router.push(redirect);
-    }
+    let active = true;
+    const token = getAuthToken();
+    if (!token) return;
+
+    fetch(`${API_BASE}/auth/profile`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((res) => {
+        if (!active) return;
+        if (res.ok) {
+          router.replace(redirect);
+        } else if (res.status === 401 || res.status === 403 || res.status === 404) {
+          clearAuthSession();
+        }
+      })
+      .catch(() => {
+        // Keep user on register page if backend is unreachable
+      });
+
+    return () => {
+      active = false;
+    };
   }, [router, redirect]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -53,29 +77,19 @@ function Register() {
           firstName,
           lastName,
           email,
-          postcode: postcode || 'SW1A 1AA', // default fallback
+          postcode: postcode || 'SW1A 1AA',
           password
         })
       });
 
-      const data = await response.json();
-
-      if (response.ok) {
-        localStorage.setItem('nexgen_token', data.token);
-        localStorage.setItem('uswitch_token', data.token);
-        localStorage.setItem('nexgen_user', JSON.stringify(data.user));
-        localStorage.setItem('uswitch_user', JSON.stringify(data.user));
-        localStorage.setItem('uswitch_user', JSON.stringify(data.user));
-        
-        // Push to redirect target
-        router.push(redirect);
-        router.refresh();
-      } else {
-        setError(data.error || 'Registration failed');
-      }
-    } catch (err) {
+      const data = await parseJsonResponse<{ token: string; user: unknown }>(response);
+      setAuthSession(data.token, data.user);
+      router.replace(redirect);
+      router.refresh();
+    } catch (err: unknown) {
       console.error(err);
-      setError('Network connection error. Is the backend running?');
+      const message = err instanceof Error ? err.message : 'Registration failed';
+      setError(message);
     } finally {
       setLoading(false);
     }

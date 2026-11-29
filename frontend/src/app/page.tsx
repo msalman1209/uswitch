@@ -4,25 +4,37 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { 
-  Wifi, Zap, CreditCard, Search, ArrowRight, 
+  Wifi, Zap, CreditCard, ArrowRight, 
   CheckCircle2, Star, Shield, ChevronRight, Building, Home
 } from 'lucide-react';
+import PostcodeLocationPicker from '@/components/PostcodeLocationPicker';
 
 export default function HomePage() {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<'broadband' | 'energy'>('broadband');
+  const [activeTab, setActiveTab] = useState<'energy' | 'broadband'>('energy');
   const [postcode, setPostcode] = useState('');
+  const [selectedAddress, setSelectedAddress] = useState('');
+  const [postcodeError, setPostcodeError] = useState('');
   const [customerType, setCustomerType] = useState<'residential' | 'business'>('residential');
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   const handlePostcodeSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!postcode.trim()) return;
-    
+    const cleanPostcode = postcode.trim().toUpperCase();
+    if (!cleanPostcode) {
+      setPostcodeError('Please enter your UK postcode first.');
+      return;
+    }
+    if (!selectedAddress.trim()) {
+      setPostcodeError('Please select your address from the list below before continuing.');
+      return;
+    }
+    const addressQuery = `&address=${encodeURIComponent(selectedAddress)}`;
+
     if (activeTab === 'broadband') {
-      router.push(`/broadband/results?postcode=${encodeURIComponent(postcode)}`);
+      router.push(`/broadband/results?postcode=${encodeURIComponent(cleanPostcode)}${addressQuery}`);
     } else {
-      router.push(`/energy/journey?postcode=${encodeURIComponent(postcode.trim().toUpperCase())}&fuel=both&type=${customerType}`);
+      router.push(`/energy/journey?postcode=${encodeURIComponent(cleanPostcode)}&fuel=both&type=${customerType}${addressQuery}`);
     }
   };
 
@@ -126,17 +138,17 @@ export default function HomePage() {
               <div className="calc-tab-list">
                 <button 
                   type="button"
-                  className={`calc-tab-btn ${activeTab === 'broadband' ? 'active' : ''}`}
-                  onClick={() => setActiveTab('broadband')}
-                >
-                  <Wifi size={15} /> Broadband
-                </button>
-                <button 
-                  type="button"
                   className={`calc-tab-btn ${activeTab === 'energy' ? 'active' : ''}`}
                   onClick={() => setActiveTab('energy')}
                 >
                   <Zap size={15} /> Energy
+                </button>
+                <button 
+                  type="button"
+                  className={`calc-tab-btn ${activeTab === 'broadband' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('broadband')}
+                >
+                  <Wifi size={15} /> Broadband
                 </button>
               </div>
 
@@ -161,20 +173,16 @@ export default function HomePage() {
               )}
 
               <form onSubmit={handlePostcodeSubmit} className="postcode-form">
-                <label className="postcode-label">
-                  Enter your UK Postcode to compare deals in your area
-                </label>
-                <div className="postcode-input-group">
-                  <Search className="postcode-icon" size={20} />
-                  <input 
-                    type="text" 
-                    placeholder="e.g. SW1A 1AA or M1 1AG"
-                    value={postcode}
-                    onChange={(e) => setPostcode(e.target.value)}
-                    className="postcode-input"
-                    required
-                  />
-                </div>
+                <PostcodeLocationPicker
+                  postcode={postcode}
+                  onPostcodeChange={setPostcode}
+                  selectedAddress={selectedAddress}
+                  onAddressChange={setSelectedAddress}
+                  customerType={activeTab === 'energy' ? customerType : 'residential'}
+                  label="Enter your UK Postcode to compare deals in your area"
+                  error={postcodeError}
+                  onClearError={() => setPostcodeError('')}
+                />
 
                 <button type="submit" className="btn-hero-action">
                   Compare {activeTab.charAt(0).toUpperCase() + activeTab.slice(1)} Deals <ArrowRight size={18} />

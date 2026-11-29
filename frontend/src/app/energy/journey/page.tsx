@@ -47,6 +47,7 @@ function EnergyJourney() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const postcodeParam = searchParams.get('postcode') || 'SW1A 1AA';
+  const addressParam = searchParams.get('address') || '';
   const initialFuel = (searchParams.get('fuel') as any) || 'both';
   const initialType = (searchParams.get('type') as any) === 'business' ? 'business' : 'residential';
 
@@ -63,9 +64,9 @@ function EnergyJourney() {
   const [addressList, setAddressList] = useState<string[]>([]);
   const [residentialAddresses, setResidentialAddresses] = useState<string[]>([]);
   const [businessAddresses, setBusinessAddresses] = useState<string[]>([]);
-  const [locationInfo, setLocationInfo] = useState<{ district?: string; region?: string; ward?: string } | null>(null);
+  const [locationInfo, setLocationInfo] = useState<{ district?: string; region?: string; ward?: string; latitude?: number; longitude?: number } | null>(null);
   const [addressLoading, setAddressLoading] = useState<boolean>(true);
-  const [selectedAddress, setSelectedAddress] = useState<string>('');
+  const [selectedAddress, setSelectedAddress] = useState<string>(addressParam);
   const [addressSearch, setAddressSearch] = useState('');
   const [manualAddressMode, setManualAddressMode] = useState<boolean>(false);
   const [manualFlat, setManualFlat] = useState<string>('');
@@ -88,6 +89,10 @@ function EnergyJourney() {
   const [sameSupplier, setSameSupplier] = useState(true);
   const [elecSupplier, setElecSupplier] = useState(initialType === 'business' ? 'British Gas Business' : 'Octopus Energy');
   const [gasSupplier, setGasSupplier] = useState(initialType === 'business' ? 'British Gas Business' : 'British Gas');
+  const [primaryOtherMode, setPrimaryOtherMode] = useState(false);
+  const [customPrimarySupplier, setCustomPrimarySupplier] = useState('');
+  const [gasOtherMode, setGasOtherMode] = useState(false);
+  const [customGasSupplier, setCustomGasSupplier] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'monthly-direct-debit' | 'quarterly-bill' | 'prepayment'>('monthly-direct-debit');
   const [usageType, setUsageType] = useState<'estimate' | 'exact'>('estimate');
   const [propertySize, setPropertySize] = useState<'small' | 'medium' | 'large'>('medium');
@@ -188,11 +193,19 @@ function EnergyJourney() {
             const biz = Array.isArray(data.businessAddresses) && data.businessAddresses.length > 0 ? data.businessAddresses : [];
             setResidentialAddresses(resi);
             setBusinessAddresses(biz);
-            setLocationInfo({ district: data.district, region: data.region, ward: data.ward });
+            setLocationInfo({
+              district: data.district,
+              region: data.region,
+              ward: data.ward,
+              latitude: typeof data.latitude === 'number' ? data.latitude : undefined,
+              longitude: typeof data.longitude === 'number' ? data.longitude : undefined,
+            });
 
-            const activeList = customerType === 'business' && biz.length > 0 ? biz : resi;
+            const baseList = Array.from(new Set([...resi, ...biz]));
+            const usePreselected = addressParam && customerType === initialType;
+            const activeList = usePreselected && !baseList.includes(addressParam) ? [addressParam, ...baseList] : baseList;
             setAddressList(activeList);
-            setSelectedAddress(activeList[0] || '');
+            setSelectedAddress((usePreselected ? addressParam : activeList[0]) || '');
             setManualStreet(data.street || `${data.district || 'High'} Street`);
             setAddressLoading(false);
             return;
@@ -221,7 +234,7 @@ function EnergyJourney() {
         ];
         setResidentialAddresses(fallbackResi);
         setBusinessAddresses(fallbackBiz);
-        const active = customerType === 'business' ? fallbackBiz : fallbackResi;
+        const active = Array.from(new Set([...fallbackResi, ...fallbackBiz]));
         setAddressList(active);
         setSelectedAddress(active[0]);
         setAddressLoading(false);
@@ -246,8 +259,8 @@ function EnergyJourney() {
     setManualAddressMode(false);
   };
 
-  // Stepper definition
-  const STEP_TITLES = ['Fuel', 'Address', 'Supplier', 'Payment', 'Usage', 'Tariffs'];
+  // Stepper definition (address is already selected on the landing page)
+  const STEP_TITLES = ['Fuel', 'Supplier', 'Payment', 'Usage', 'Tariffs'];
 
   // Handle Postcode update
   const handleSavePostcode = (e: React.FormEvent) => {
@@ -306,7 +319,7 @@ function EnergyJourney() {
 
       const data = await parseJsonResponse(response);
       setComparisonResults(data);
-      setStep(6);
+      setStep(5);
     } catch (error) {
       console.error('Error running comparison:', error);
       alert('Failed to connect to the comparison engine. Please check connection.');
@@ -457,6 +470,19 @@ function EnergyJourney() {
     const token = (localStorage.getItem('nexgen_token') || localStorage.getItem('uswitch_token'));
 
     try {
+      const resolvedElecKwh = usageType === 'exact'
+        ? parseFloat(annualElecKwh)
+        : (customerType === 'business'
+          ? (propertySize === 'small' ? 10000 : propertySize === 'large' ? 85000 : 30000)
+          : (propertySize === 'small' ? 1800 : propertySize === 'large' ? 4300 : 2900));
+      const resolvedGasKwh = usageType === 'exact'
+        ? parseFloat(annualGasKwh)
+        : (customerType === 'business'
+          ? (propertySize === 'small' ? 25000 : propertySize === 'large' ? 200000 : 75000)
+          : (propertySize === 'small' ? 6000 : propertySize === 'large' ? 17000 : 12000));
+      const startD = new Date();
+      startD.setDate(startD.getDate() + 7);
+
       const contractResp = await fetch(`${API_BASE}/energy/jellyfish/contract`, {
         method: 'POST',
         headers: {
@@ -467,6 +493,9 @@ function EnergyJourney() {
           comparisonId: comparisonResults?.comparisonId,
           searchId: comparisonResults?.searchId,
           dealId: switchModalDeal.id,
+          energy: fuelType === 'electricity' ? 'electricity' : 'gas',
+          estimatedAnnualUsage: fuelType === 'electricity' ? resolvedElecKwh : resolvedGasKwh,
+          startDate: startD.toISOString().split('T')[0],
           supplierName: switchModalDeal.supplierName,
           planName: switchModalDeal.planName,
           costMonthly: switchModalDeal.costMonthly,
@@ -505,7 +534,7 @@ function EnergyJourney() {
   };
 
   // Helper selectors
-  const nextStep = () => setStep(prev => Math.min(prev + 1, 6));
+  const nextStep = () => setStep(prev => Math.min(prev + 1, 5));
   const prevStep = () => setStep(prev => Math.max(prev - 1, 1));
 
   // Filtered addresses for search
@@ -524,7 +553,7 @@ function EnergyJourney() {
       <div className="container">
 
         {/* TOP TRUST & PROGRESS HEADER */}
-        {step < 6 && (
+        {step < 5 && (
           <div className="stepper-container">
             {/* Trust Pill Bar */}
             <div style={{ display: 'flex', justifyContent: 'center', gap: '24px', marginBottom: '24px', flexWrap: 'wrap' }}>
@@ -543,7 +572,7 @@ function EnergyJourney() {
             <div className="stepper-steps">
               <div 
                 className="stepper-progress-fill" 
-                style={{ width: `${((step - 1) / 5) * 100}%` }}
+                style={{ width: `${((step - 1) / 4) * 100}%` }}
               ></div>
               {STEP_TITLES.map((title, idx) => {
                 const stepNum = idx + 1;
@@ -596,10 +625,15 @@ function EnergyJourney() {
           <div className="wizard-layout">
             <div className="wizard-card">
               <div className="wizard-progress">
-                <div className="wizard-progress-bar" style={{ width: '15%' }}></div>
+                <div className="wizard-progress-bar" style={{ width: '20%' }}></div>
               </div>
 
               <div className="wizard-header">
+                {(selectedAddress || postcode) && (
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#e6f7ec', color: '#008a00', fontSize: '0.82rem', fontWeight: 700, padding: '5px 12px', borderRadius: '999px', border: '1px solid #bbf7d0', marginBottom: '12px' }}>
+                    <MapPin size={14} /> {selectedAddress || postcode}
+                  </div>
+                )}
                 <h2>Which fuel do you want to compare?</h2>
                 <p>UK households save the most money by switching both gas and electricity together with a single supplier.</p>
               </div>
@@ -663,399 +697,13 @@ function EnergyJourney() {
         )}
 
         {/* ========================================================================= */}
-        {/* STEP 2: CONFIRM ADDRESS */}
+        {/* STEP 2: CURRENT SUPPLIER */}
         {/* ========================================================================= */}
         {!loading && step === 2 && (
           <div className="wizard-layout">
             <div className="wizard-card">
               <div className="wizard-progress">
-                <div className="wizard-progress-bar" style={{ width: '35%' }}></div>
-              </div>
-
-              <div className="wizard-header">
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '8px' }}>
-                  <h2>Confirm your {customerType === 'business' ? 'commercial business' : 'property'} address</h2>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    {locationInfo?.district && (
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: '#e6f7ec', color: '#008a00', fontSize: '0.8rem', fontWeight: 700, padding: '5px 12px', borderRadius: '999px', border: '1px solid #bbf7d0' }}>
-                        <MapPin size={13} /> {locationInfo.district}{locationInfo.region ? `, ${locationInfo.region}` : ''}
-                      </span>
-                    )}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: '#f1f5f9', padding: '6px 14px', borderRadius: '999px' }}>
-                      <span style={{ fontSize: '0.875rem', fontWeight: 700, color: 'var(--brand-primary)' }}>
-                        Postcode: {postcode}
-                      </span>
-                      <button 
-                        type="button"
-                        onClick={() => setIsEditingPostcode(!isEditingPostcode)} 
-                        style={{ fontSize: '0.8rem', color: '#00b050', fontWeight: 700, textDecoration: 'underline', background: 'none', border: 'none', cursor: 'pointer' }}
-                      >
-                        {isEditingPostcode ? 'Cancel' : 'Change'}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-                <p>We use your postcode to fetch regional UK energy distribution rates (DNO charges).</p>
-              </div>
-
-              {/* Edit Postcode Drawer */}
-              {isEditingPostcode && (
-                <form onSubmit={handleSavePostcode} style={{ display: 'flex', gap: '10px', background: '#f8fafc', padding: '16px', borderRadius: '14px', marginBottom: '24px', border: '1px solid #e2e8f0' }}>
-                  <input 
-                    type="text" 
-                    className="form-control"
-                    placeholder="Enter new UK postcode (e.g. M1 1AE, B1 1BB)"
-                    value={newPostcode}
-                    onChange={(e) => setNewPostcode(e.target.value)}
-                    style={{ flex: 1 }}
-                  />
-                  <button type="submit" className="btn-primary" style={{ padding: '10px 20px' }}>
-                    Update Postcode
-                  </button>
-                </form>
-              )}
-
-                            {/* Property Type Switcher Pills */}
-              <div className="property-type-selector">
-                <button
-                  type="button"
-                  className={`property-type-pill ${customerType === 'residential' ? 'active' : ''}`}
-                  onClick={() => handleToggleCustomerType('residential')}
-                >
-                  <Home size={18} />
-                  <span>Residential Home</span>
-                </button>
-                <button
-                  type="button"
-                  className={`property-type-pill ${customerType === 'business' ? 'active' : ''}`}
-                  onClick={() => handleToggleCustomerType('business')}
-                >
-                  <Building size={18} />
-                  <span>Business Premises</span>
-                </button>
-              </div>
-
-              {/* Commercial Business Details Form */}
-              {customerType === 'business' && (
-                <div className="business-details-card">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px', borderBottom: '1px solid #e2e8f0', paddingBottom: '12px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <Building size={20} style={{ color: '#00b050' }} />
-                      <h3 style={{ fontSize: '1.1rem', fontWeight: 800, margin: 0, color: 'var(--brand-primary)' }}>
-                        Commercial Business Information
-                      </h3>
-                    </div>
-                    <span className="business-badge">B2B Commercial Energy</span>
-                  </div>
-
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '16px', marginBottom: '16px' }}>
-                    <div className="form-group" style={{ marginBottom: 0 }}>
-                      <label className="form-label" style={{ fontSize: '0.85rem' }}>Trading / Business Name *</label>
-                      <input 
-                        type="text" 
-                        className="form-control" 
-                        placeholder="e.g. Acme Tech Solutions Ltd"
-                        value={businessName}
-                        onChange={(e) => setBusinessName(e.target.value)}
-                        required
-                      />
-                    </div>
-
-                    <div className="form-group" style={{ marginBottom: 0 }}>
-                      <label className="form-label" style={{ fontSize: '0.85rem' }}>Business Structure</label>
-                      <select 
-                        className="form-control" 
-                        value={businessType}
-                        onChange={(e) => setBusinessType(e.target.value as any)}
-                      >
-                        <option value="limited">Limited Company (Ltd / PLC)</option>
-                        <option value="sole_trader">Sole Trader / Self-Employed</option>
-                        <option value="partnership">Partnership / LLP</option>
-                        <option value="charity">Registered Charity / Non-Profit</option>
-                      </select>
-                    </div>
-
-                    {businessType === 'limited' && (
-                      <div className="form-group" style={{ marginBottom: 0 }}>
-                        <label className="form-label" style={{ fontSize: '0.85rem' }}>Company Reg Number (CRN)</label>
-                        <input 
-                          type="text" 
-                          className="form-control" 
-                          placeholder="e.g. 12345678"
-                          value={companyNumber}
-                          onChange={(e) => setCompanyNumber(e.target.value)}
-                        />
-                      </div>
-                    )}
-
-                    <div className="form-group" style={{ marginBottom: 0 }}>
-                      <label className="form-label" style={{ fontSize: '0.85rem' }}>Business Sector / Industry</label>
-                      <select 
-                        className="form-control" 
-                        value={businessSector}
-                        onChange={(e) => setBusinessSector(e.target.value)}
-                      >
-                        <option value="Retail & Shops">Retail & High Street Shops</option>
-                        <option value="Offices & Tech">Offices & Professional Services</option>
-                        <option value="Hospitality & Pubs">Hospitality, Restaurants & Pubs</option>
-                        <option value="Industrial & Warehousing">Manufacturing & Warehouses</option>
-                        <option value="Healthcare & Care Homes">Healthcare & Medical</option>
-                        <option value="Education & Schools">Education & Community</option>
-                        <option value="Other">Other Commercial Premises</option>
-                      </select>
-                    </div>
-
-                    <div className="form-group" style={{ marginBottom: 0 }}>
-                      <label className="form-label" style={{ fontSize: '0.85rem' }}>Contract Renewal Window</label>
-                      <select 
-                        className="form-control" 
-                        value={contractRenewal}
-                        onChange={(e) => setContractRenewal(e.target.value)}
-                      >
-                        <option value="now">Out of contract (Deemed rollover rate)</option>
-                        <option value="1to3months">Within next 1 - 3 months</option>
-                        <option value="3to6months">Within 3 - 6 months</option>
-                        <option value="moving">Moving to new business premises</option>
-                      </select>
-                    </div>
-
-                    <div className="form-group" style={{ marginBottom: 0 }}>
-                      <label className="form-label" style={{ fontSize: '0.85rem' }}>Authorized Decision Maker</label>
-                      <input 
-                        type="text" 
-                        className="form-control" 
-                        placeholder="Full name of authorized signatory"
-                        value={signatoryName}
-                        onChange={(e) => setSignatoryName(e.target.value)}
-                      />
-                    </div>
-
-                    <div className="form-group" style={{ marginBottom: 0 }}>
-                      <label className="form-label" style={{ fontSize: '0.85rem' }}>Signatory Role</label>
-                      <input 
-                        type="text" 
-                        className="form-control" 
-                        placeholder="e.g. Director / Owner / Partner"
-                        value={signatoryRole}
-                        onChange={(e) => setSignatoryRole(e.target.value)}
-                      />
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap', paddingTop: '10px', borderTop: '1px solid #e2e8f0' }}>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.85rem', fontWeight: 600 }}>
-                      <input 
-                        type="checkbox" 
-                        checked={isVatRegistered} 
-                        onChange={(e) => setIsVatRegistered(e.target.checked)}
-                        style={{ width: '16px', height: '16px', accentColor: '#00b050' }}
-                      />
-                      <span>Business is VAT Registered (20% standard rate applies)</span>
-                    </label>
-                    {isVatRegistered && (
-                      <input 
-                        type="text" 
-                        className="form-control" 
-                        placeholder="UK VAT Number (e.g. GB123456789)"
-                        value={vatNumber}
-                        onChange={(e) => setVatNumber(e.target.value)}
-                        style={{ maxWidth: '240px', padding: '6px 12px', fontSize: '0.85rem' }}
-                      />
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* Toggle Between List / Manual Address */}
-              {!manualAddressMode ? (
-                <>
-                  {/* Address Search Filter */}
-                  <div className="form-group">
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                      <label className="form-label" style={{ marginBottom: 0 }}>Search address or building</label>
-                      <button 
-                        type="button"
-                        onClick={() => setManualAddressMode(true)}
-                        style={{ fontSize: '0.85rem', color: '#00b050', fontWeight: 600, background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
-                      >
-                        <Plus size={14} /> Enter address manually
-                      </button>
-                    </div>
-                    <div style={{ position: 'relative' }}>
-                      <Search size={18} style={{ position: 'absolute', left: '16px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
-                      <input 
-                        type="text"
-                        className="form-control"
-                        style={{ paddingLeft: '44px' }}
-                        placeholder="Type flat number, house number, or street name..."
-                        value={addressSearch}
-                        onChange={(e) => setAddressSearch(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            if (filteredAddresses.length > 0) {
-                              setSelectedAddress(filteredAddresses[0]);
-                            } else if (customQueryAddress) {
-                              setSelectedAddress(customQueryAddress);
-                              if (!addressList.includes(customQueryAddress)) {
-                                setAddressList([customQueryAddress, ...addressList]);
-                              }
-                            }
-                          }
-                        }}
-                      />
-                    </div>
-                  </div>
-
-                  {/* LOADING STATE */}
-                  {addressLoading && (
-                    <div style={{ padding: '36px', textAlign: 'center', color: '#64748b' }}>
-                      <RefreshCw size={28} className="animate-spin" style={{ color: '#00b050', margin: '0 auto 12px' }} />
-                      <p style={{ fontWeight: 600 }}>Fetching location & properties for {postcode}...</p>
-                    </div>
-                  )}
-
-                  {/* CUSTOM QUERY PROMPT WHEN TYPING */}
-                  {!addressLoading && customQueryAddress && !filteredAddresses.includes(selectedAddress) && (
-                    <div 
-                      onClick={() => {
-                        setSelectedAddress(customQueryAddress);
-                        if (!addressList.includes(customQueryAddress)) {
-                          setAddressList([customQueryAddress, ...addressList]);
-                        }
-                      }}
-                      style={{ 
-                        display: 'flex', alignItems: 'center', gap: '12px', padding: '14px 16px', 
-                        background: '#f0fdf4', border: '1.5px dashed #00b050', borderRadius: '12px', 
-                        marginBottom: '16px', cursor: 'pointer', transition: 'all 0.2s ease'
-                      }}
-                    >
-                      <Sparkles size={20} style={{ color: '#00b050', flexShrink: 0 }} />
-                      <div style={{ flex: 1 }}>
-                        <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#008a00', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Custom Address</span>
-                        <div style={{ fontWeight: 700, color: '#0a192f', fontSize: '0.95rem' }}>
-                          Use: {customQueryAddress}
-                        </div>
-                      </div>
-                      <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#00b050', background: 'white', padding: '6px 12px', borderRadius: '8px', border: '1px solid #00b050' }}>Select</span>
-                    </div>
-                  )}
-
-                  {/* Selectable Address List Cards */}
-                  {!addressLoading && (
-                    <div className="form-group">
-                      <label className="form-label">
-                        Select your address ({filteredAddresses.length} found {locationInfo?.district ? `in ${locationInfo.district}` : ''})
-                      </label>
-                      <div className="address-list-picker">
-                        {filteredAddresses.map((addr, idx) => {
-                          const isSelected = selectedAddress === addr;
-                          return (
-                            <div 
-                              key={idx} 
-                              className={`address-item-card ${isSelected ? 'selected' : ''}`}
-                              onClick={() => setSelectedAddress(addr)}
-                            >
-                              <div className="address-radio"></div>
-                              <Building size={20} style={{ color: isSelected ? '#00b050' : '#64748b' }} />
-                              <span style={{ fontWeight: isSelected ? 700 : 500, color: isSelected ? '#0a192f' : '#334155', fontSize: '0.95rem' }}>
-                                {addr}
-                              </span>
-                            </div>
-                          );
-                        })}
-
-                        {filteredAddresses.length === 0 && !customQueryAddress && (
-                          <div style={{ padding: '24px', textAlign: 'center', color: '#64748b' }}>
-                            No matching address found. Click "Enter address manually" above to type your property details.
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </>
-              ) : (
-                /* MANUAL ADDRESS FORM */
-                <form onSubmit={handleApplyManualAddress} style={{ background: '#f8fafc', padding: '20px', borderRadius: '16px', border: '1px solid #e2e8f0', marginBottom: '24px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-                    <h3 style={{ fontSize: '1.1rem', fontWeight: 700, margin: 0, color: '#0a192f' }}>Enter Address Details</h3>
-                    <button 
-                      type="button" 
-                      onClick={() => setManualAddressMode(false)}
-                      style={{ fontSize: '0.85rem', color: '#64748b', background: 'none', border: 'none', cursor: 'pointer', textDecoration: 'underline' }}
-                    >
-                      Back to list
-                    </button>
-                  </div>
-
-                  <div className="form-group">
-                    <label className="form-label">Flat / Apartment / House Number</label>
-                    <input 
-                      type="text"
-                      className="form-control"
-                      placeholder="e.g. Flat 4B or 27"
-                      value={manualFlat}
-                      onChange={(e) => setManualFlat(e.target.value)}
-                    />
-                  </div>
-
-                  <div className="form-group">
-                    <label className="form-label">Street / Road Name</label>
-                    <input 
-                      type="text"
-                      className="form-control"
-                      placeholder="e.g. Victoria Road"
-                      value={manualStreet}
-                      onChange={(e) => setManualStreet(e.target.value)}
-                      required
-                    />
-                  </div>
-
-                  <div className="form-group">
-                    <label className="form-label">Town / City</label>
-                    <input 
-                      type="text"
-                      className="form-control"
-                      value={locationInfo?.district || 'London'}
-                      readOnly
-                      style={{ background: '#f1f5f9' }}
-                    />
-                  </div>
-
-                  <button type="submit" className="btn-primary" style={{ width: '100%', marginTop: '8px' }}>
-                    Save & Use This Address
-                  </button>
-                </form>
-              )}
-
-              {/* Reassurance Banner */}
-              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '14px 18px', display: 'flex', alignItems: 'center', gap: '12px', color: '#64748b', fontSize: '0.875rem' }}>
-                <ShieldCheck size={20} style={{ color: '#00b050', flexShrink: 0 }} />
-                <span>
-                  No physical work or engineer visits required. Your energy supply will not be interrupted during the switch.
-                </span>
-              </div>
-
-              <div className="wizard-actions">
-                <button onClick={prevStep} className="btn-outline">
-                  <ChevronLeft size={16} /> Back
-                </button>
-                <button onClick={nextStep} className="btn-primary" disabled={!selectedAddress}>
-                  Continue <ChevronRight size={16} />
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* ========================================================================= */}
-        {/* STEP 3: CURRENT SUPPLIER */}
-        {/* ========================================================================= */}
-        {!loading && step === 3 && (
-          <div className="wizard-layout">
-            <div className="wizard-card">
-              <div className="wizard-progress">
-                <div className="wizard-progress-bar" style={{ width: '60%' }}></div>
+                <div className="wizard-progress-bar" style={{ width: '45%' }}></div>
               </div>
 
               <div className="wizard-header">
@@ -1071,7 +719,11 @@ function EnergyJourney() {
                   <div style={{ display: 'flex', gap: '8px' }}>
                     <button 
                       type="button" 
-                      onClick={() => setSameSupplier(true)}
+                      onClick={() => {
+                        setSameSupplier(true);
+                        setGasOtherMode(false);
+                        setGasSupplier(primaryOtherMode ? customPrimarySupplier : elecSupplier);
+                      }}
                       style={{ padding: '6px 14px', borderRadius: '999px', fontSize: '0.85rem', fontWeight: 700, background: sameSupplier ? '#00b050' : '#e2e8f0', color: sameSupplier ? 'white' : '#64748b' }}
                     >
                       Yes
@@ -1095,12 +747,13 @@ function EnergyJourney() {
                 <div className="supplier-grid">
                   {(customerType === 'business' ? TOP_BUSINESS_SUPPLIERS : TOP_SUPPLIERS).map((s, idx) => {
                     const current = fuelType === 'gas' ? gasSupplier : elecSupplier;
-                    const isSelected = current === s.name;
+                    const isSelected = !primaryOtherMode && current === s.name;
                     return (
                       <div 
                         key={idx}
                         className={`supplier-card ${isSelected ? 'selected' : ''}`}
                         onClick={() => {
+                          setPrimaryOtherMode(false);
                           if (fuelType === 'gas') setGasSupplier(s.name);
                           else {
                             setElecSupplier(s.name);
@@ -1114,7 +767,47 @@ function EnergyJourney() {
                       </div>
                     );
                   })}
+                  <div
+                    className={`supplier-card ${primaryOtherMode ? 'selected' : ''}`}
+                    onClick={() => {
+                      setPrimaryOtherMode(true);
+                      if (fuelType === 'gas') {
+                        setGasSupplier(customPrimarySupplier.trim());
+                      } else {
+                        setElecSupplier(customPrimarySupplier.trim());
+                        if (sameSupplier) setGasSupplier(customPrimarySupplier.trim());
+                      }
+                    }}
+                  >
+                    <div style={{ width: '12px', height: '12px', borderRadius: '50%', background: '#64748b' }}></div>
+                    <span className="supplier-card-badge">Other</span>
+                    <span style={{ fontSize: '0.725rem', color: '#64748b' }}>Enter manually</span>
+                  </div>
                 </div>
+
+                {primaryOtherMode && (
+                  <div style={{ marginTop: '14px' }}>
+                    <label className="form-label" style={{ fontSize: '0.85rem' }}>
+                      Enter your {fuelType === 'gas' ? 'gas' : sameSupplier ? 'current energy' : 'electricity'} supplier name *
+                    </label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      placeholder="e.g. So Energy, Utility Warehouse, Ecotricity, Outfox the Market"
+                      value={customPrimarySupplier}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setCustomPrimarySupplier(val);
+                        if (fuelType === 'gas') {
+                          setGasSupplier(val);
+                        } else {
+                          setElecSupplier(val);
+                          if (sameSupplier) setGasSupplier(val);
+                        }
+                      }}
+                    />
+                  </div>
+                )}
               </div>
 
               {/* Separate Gas Supplier Grid (if dual fuel and different suppliers) */}
@@ -1123,12 +816,15 @@ function EnergyJourney() {
                   <label className="form-label">Select Gas Supplier</label>
                   <div className="supplier-grid">
                     {(customerType === 'business' ? TOP_BUSINESS_SUPPLIERS : TOP_SUPPLIERS).map((s, idx) => {
-                      const isSelected = gasSupplier === s.name;
+                      const isSelected = !gasOtherMode && gasSupplier === s.name;
                       return (
                         <div 
                           key={idx}
                           className={`supplier-card ${isSelected ? 'selected' : ''}`}
-                          onClick={() => setGasSupplier(s.name)}
+                          onClick={() => {
+                            setGasOtherMode(false);
+                            setGasSupplier(s.name);
+                          }}
                         >
                           <div style={{ width: '12px', height: '12px', borderRadius: '50%', background: s.color }}></div>
                           <span className="supplier-card-badge">{s.name}</span>
@@ -1136,7 +832,37 @@ function EnergyJourney() {
                         </div>
                       );
                     })}
+                    <div
+                      className={`supplier-card ${gasOtherMode ? 'selected' : ''}`}
+                      onClick={() => {
+                        setGasOtherMode(true);
+                        setGasSupplier(customGasSupplier.trim());
+                      }}
+                    >
+                      <div style={{ width: '12px', height: '12px', borderRadius: '50%', background: '#64748b' }}></div>
+                      <span className="supplier-card-badge">Other</span>
+                      <span style={{ fontSize: '0.725rem', color: '#64748b' }}>Enter manually</span>
+                    </div>
                   </div>
+
+                  {gasOtherMode && (
+                    <div style={{ marginTop: '14px' }}>
+                      <label className="form-label" style={{ fontSize: '0.85rem' }}>
+                        Enter your gas supplier name *
+                      </label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        placeholder="e.g. So Energy, Utility Warehouse, Ecotricity"
+                        value={customGasSupplier}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setCustomGasSupplier(val);
+                          setGasSupplier(val);
+                        }}
+                      />
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1144,7 +870,14 @@ function EnergyJourney() {
                 <button onClick={prevStep} className="btn-outline">
                   <ChevronLeft size={16} /> Back
                 </button>
-                <button onClick={nextStep} className="btn-primary">
+                <button
+                  onClick={nextStep}
+                  className="btn-primary"
+                  disabled={
+                    (primaryOtherMode && !customPrimarySupplier.trim()) ||
+                    (fuelType === 'both' && !sameSupplier && gasOtherMode && !customGasSupplier.trim())
+                  }
+                >
                   Continue <ChevronRight size={16} />
                 </button>
               </div>
@@ -1153,13 +886,13 @@ function EnergyJourney() {
         )}
 
         {/* ========================================================================= */}
-        {/* STEP 4: PAYMENT METHOD */}
+        {/* STEP 3: PAYMENT METHOD */}
         {/* ========================================================================= */}
-        {!loading && step === 4 && (
+        {!loading && step === 3 && (
           <div className="wizard-layout">
             <div className="wizard-card">
               <div className="wizard-progress">
-                <div className="wizard-progress-bar" style={{ width: '80%' }}></div>
+                <div className="wizard-progress-bar" style={{ width: '70%' }}></div>
               </div>
 
               <div className="wizard-header">
@@ -1225,13 +958,13 @@ function EnergyJourney() {
         )}
 
         {/* ========================================================================= */}
-        {/* STEP 5: USAGE ESTIMATOR */}
+        {/* STEP 4: USAGE ESTIMATOR */}
         {/* ========================================================================= */}
-        {!loading && step === 5 && (
+        {!loading && step === 4 && (
           <div className="wizard-layout">
             <div className="wizard-card">
               <div className="wizard-progress">
-                <div className="wizard-progress-bar" style={{ width: '100%' }}></div>
+                <div className="wizard-progress-bar" style={{ width: '95%' }}></div>
               </div>
 
               <div className="wizard-header">
@@ -1458,9 +1191,9 @@ function EnergyJourney() {
         )}
 
         {/* ========================================================================= */}
-        {/* STEP 6: LIVE JELLYFISH RESULTS DASHBOARD */}
+        {/* STEP 5: LIVE JELLYFISH RESULTS DASHBOARD */}
         {/* ========================================================================= */}
-        {!loading && step === 6 && comparisonResults && (
+        {!loading && step === 5 && comparisonResults && (
           <div className="results-layout">
             
             {/* Header Results Summary Banner */}
@@ -2189,8 +1922,22 @@ function EnergyJourney() {
                     Switch Successfully Executed!
                   </h4>
                   <p style={{ color: '#64748b', fontSize: '0.9rem', maxWidth: '480px', margin: '0 auto 18px' }}>
-                    Your new energy contract with <strong>{switchModalDeal.supplierName}</strong> has been created and registered on the Medusa Energy Platform.
+                    {switchSuccess.jellyfishRegistered ? (
+                      <>
+                        Your new energy contract with <strong>{switchModalDeal.supplierName}</strong> has been created and registered on the Medusa Energy Platform.
+                      </>
+                    ) : (
+                      <>
+                        Your switch request for <strong>{switchModalDeal.supplierName}</strong> has been saved locally (reference <strong>{switchSuccess.contractId}</strong>), while live Jellyfish Medusa sync is pending.
+                      </>
+                    )}
                   </p>
+
+                  {!switchSuccess.jellyfishRegistered && switchSuccess.jellyfishError && (
+                    <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '10px', padding: '10px 14px', marginBottom: '16px', fontSize: '0.8rem', color: '#92400e', textAlign: 'left' }}>
+                      <strong>Medusa API Sync Notice:</strong> {switchSuccess.jellyfishError}
+                    </div>
+                  )}
 
                   {/* Contract Details Pill */}
                   <div style={{ background: '#f8fafc', border: '1.5px solid #e2e8f0', borderRadius: '14px', padding: '16px', marginBottom: '20px', textAlign: 'left' }}>

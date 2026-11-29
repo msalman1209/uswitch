@@ -98,7 +98,18 @@ class JellyfishService {
         }
         const contentType = response.headers.get('content-type') || '';
         if (contentType.includes('application/json')) {
-            return (await response.json());
+            const json = (await response.json());
+            if (json && json.success === false) {
+                const errDetail = typeof json.errors === 'string'
+                    ? json.errors
+                    : Array.isArray(json.errors)
+                        ? json.errors.join(', ')
+                        : json.errors && Object.keys(json.errors).length > 0
+                            ? JSON.stringify(json.errors)
+                            : json.errorCode || 'Request rejected by Jellyfish Medusa API';
+                throw new Error(`Jellyfish API [${options.method || 'GET'} ${endpoint}] rejected: ${errDetail}`);
+            }
+            return json;
         }
         return (await response.text());
     }
@@ -163,11 +174,18 @@ class JellyfishService {
         }
     }
     /**
+     * Retrieve full search object and products (GET /searches/:id)
+     */
+    async getSearch(searchId) {
+        const json = await this.request(`/searches/${searchId}`);
+        return (json.data || json);
+    }
+    /**
      * Retrieve search comparison results (GET /searches/:id)
      */
     async getSearchResults(searchId) {
-        const json = await this.request(`/searches/${searchId}`);
-        return json.data?.products || json.products || [];
+        const data = await this.getSearch(searchId);
+        return data?.products || [];
     }
     /**
      * Delete search (DELETE /searches/:id)
@@ -206,14 +224,48 @@ class JellyfishService {
      */
     async createContract(contractData) {
         const d = new Date();
-        d.setDate(d.getDate() + 14);
+        d.setDate(d.getDate() + 7);
         const startDate = d.toISOString().split('T')[0];
+        const fullName = `${contractData.client?.firstName || 'Valued'} ${contractData.client?.lastName || 'Customer'}`.trim();
+        let searchPayload = undefined;
+        if (contractData.searchId) {
+            if (typeof contractData.searchId === 'object') {
+                searchPayload = contractData.searchId;
+            }
+            else {
+                try {
+                    const searchData = await this.getSearch(contractData.searchId);
+                    if (searchData?.search) {
+                        searchPayload = searchData.search;
+                    }
+                }
+                catch {
+                    // Fall back to params object below if search lookup fails
+                }
+            }
+        }
+        if (!searchPayload) {
+            searchPayload = {
+                params: {
+                    reference: contractData.searchId || contractData.mpxn || '1537036501',
+                    energy: contractData.energy === 'electricity' ? 'electricity' : 'gas',
+                    usage: Number(contractData.estimatedAnnualUsage || contractData.usage) || 12000,
+                    mpxn: contractData.mpxn || '1537036501',
+                    startDate: contractData.startDate || startDate,
+                    commission: 1,
+                    shortCode: process.env.JELLYFISH_SHORT_CODE || 'NEPOSOLT'
+                }
+            };
+        }
         const payload = {
+            search: searchPayload,
             channel: process.env.JELLYFISH_SHORT_CODE || 'NEPOSOLT',
             agentEmail: process.env.JELLYFISH_EMAIL || 'myownsales@outlook.com',
+            ...(contractData.companyName ? { companyName: contractData.companyName } : {}),
+            ...(contractData.companyRegistrationNumber ? { companyRegistrationNumber: contractData.companyRegistrationNumber } : {}),
             startDate: contractData.startDate || startDate,
             productId: Number(contractData.productId || contractData.dealId) || 7753064,
-            energy: contractData.energy || 'gas',
+            energy: contractData.energy === 'electricity' ? 'electricity' : 'gas',
             estimatedAnnualUsage: Number(contractData.estimatedAnnualUsage || contractData.usage) || 12000,
             mpxn: contractData.mpxn || '1537036501',
             commissionPerUnit: 1,
@@ -221,24 +273,25 @@ class JellyfishService {
                 title: contractData.client?.title || 'Mr',
                 firstName: contractData.client?.firstName || 'Valued',
                 lastName: contractData.client?.lastName || 'Customer',
+                position: contractData.client?.position || 'Account Holder',
                 email: contractData.client?.email || 'customer@example.com',
                 phone: contractData.client?.phone || '07123456789'
             },
             bank: {
-                accountName: contractData.directDebit?.accountName || `${contractData.client?.firstName || 'Customer'} ${contractData.client?.lastName || ''}`.trim(),
+                accountName: contractData.directDebit?.accountName || fullName,
                 accountNumber: contractData.directDebit?.accountNumber || '12345678',
                 sortCode: contractData.directDebit?.sortCode || '200000'
             },
-            test: true
+            test: process.env.JELLYFISH_TEST_MODE === 'true'
         };
         return await this.request('/contracts', {
             method: 'POST',
             body: JSON.stringify(payload)
         });
     }
-    async getContracts() {
+    async getContracts(stage = 'Pending') {
         try {
-            const json = await this.request('/contracts');
+            const json = await this.request(`/contracts?stage=${encodeURIComponent(stage)}`);
             return (json.data || json);
         }
         catch {

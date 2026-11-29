@@ -18,6 +18,7 @@ function BroadbandResults() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const postcode = searchParams.get('postcode') || 'SW1A 1AA';
+  const address = searchParams.get('address') || '';
 
   const [loading, setLoading] = useState(true);
   const [deals, setDeals] = useState<any[]>([]);
@@ -120,10 +121,10 @@ function BroadbandResults() {
         <div style={{ background: '#ffffff', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)', padding: '24px', marginBottom: '32px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
             <h2 style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--brand-primary)' }}>
-              Broadband packages for <span style={{ color: 'var(--brand-accent)' }}>{postcode}</span>
+              Broadband packages for <span style={{ color: 'var(--brand-accent)' }}>{address || postcode}</span>
             </h2>
             <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginTop: '4px' }}>
-              We found {filteredDeals.length} available broadband & TV options in your neighborhood.
+              {address ? `${postcode} · ` : ''}We found {filteredDeals.length} available broadband & TV options in your neighborhood.
             </p>
           </div>
           <div style={{ display: 'flex', gap: '12px' }}>
