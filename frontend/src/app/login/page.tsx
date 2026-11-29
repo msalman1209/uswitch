@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ShieldCheck, Info } from 'lucide-react';
 
-const API_BASE = process.env.API_BASE;
+import { API_BASE } from '@/lib/api';
 
 export default function LoginPage() {
   return (

@@ -9,7 +9,7 @@ import {
   PenTool, Type, Download, ChevronDown, ChevronUp, Mail, Phone, Lock, Info, CheckCircle
 } from 'lucide-react';
 
-const API_BASE = process.env.API_BASE;
+import { API_BASE, parseJsonResponse } from '@/lib/api';
 
 // UK Energy Suppliers with styling colors
 const TOP_SUPPLIERS = [
@@ -304,7 +304,7 @@ function EnergyJourney() {
         });
       }
 
-      const data = await response.json();
+      const data = await parseJsonResponse(response);
       setComparisonResults(data);
       setStep(6);
     } catch (error) {
@@ -494,10 +494,7 @@ function EnergyJourney() {
         })
       });
 
-      const resData = await contractResp.json();
-      if (!contractResp.ok) {
-        throw new Error(resData.error || 'Failed to submit switch');
-      }
+      const resData = await parseJsonResponse(contractResp);
       setSwitchSuccess(resData);
     } catch (err: any) {
       console.error('Switch error:', err);
