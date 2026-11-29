@@ -1,11 +1,22 @@
 /**
- * Base URL for backend API requests, normalized without a trailing slash.
+ * Normalizes an API base URL: trims whitespace, strips trailing slashes,
+ * and prepends https:// (or http:// for localhost) if protocol is omitted.
  */
-export const API_BASE = (
-  process.env.NEXT_PUBLIC_API_BASE ||
-  process.env.API_BASE ||
-  "http://localhost:5000/api"
-).replace(/\/+$/, "");
+export function normalizeApiBase(raw?: string): string {
+  const value = (raw || "http://localhost:5000/api").trim().replace(/\/+$/, "");
+  if (/^https?:\/\//i.test(value) || value.startsWith("/")) {
+    return value;
+  }
+  const protocol = /^(localhost|127\.0\.0\.1)(:|\/|$)/i.test(value) ? "http://" : "https://";
+  return `${protocol}${value}`;
+}
+
+/**
+ * Base URL for backend API requests.
+ */
+export const API_BASE = normalizeApiBase(
+  process.env.NEXT_PUBLIC_API_BASE || process.env.API_BASE
+);
 
 /**
  * Safely parses a fetch Response as JSON, throwing a descriptive error if the
