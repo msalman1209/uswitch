@@ -33,7 +33,7 @@ ChartJS.register(
   Filler
 );
 
-const API_BASE = 'http://localhost:5000/api';
+const API_BASE = process.env.API_BASE;
 
 export default function DashboardPage() {
   return (

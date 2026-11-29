@@ -7,7 +7,7 @@ import {
   CheckCircle2, ChevronRight, RefreshCw
 } from 'lucide-react';
 
-const API_BASE = 'http://localhost:5000/api';
+const API_BASE = process.env.API_BASE;
 
 const MOCK_INSURANCE_QUOTES = {
   car: [

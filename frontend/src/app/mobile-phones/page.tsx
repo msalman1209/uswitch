@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Smartphone, ArrowRight } from 'lucide-react';
 
-const API_BASE = 'http://localhost:5000/api';
+const API_BASE = process.env.API_BASE;
 
 const HANDSETS = [
   { name: 'iPhone 16 Pro', brand: 'Apple', icon: '📱' },

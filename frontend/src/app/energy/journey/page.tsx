@@ -9,7 +9,7 @@ import {
   PenTool, Type, Download, ChevronDown, ChevronUp, Mail, Phone, Lock, Info, CheckCircle
 } from 'lucide-react';
 
-const API_BASE = 'http://localhost:5000/api';
+const API_BASE = process.env.API_BASE;
 
 // UK Energy Suppliers with styling colors
 const TOP_SUPPLIERS = [

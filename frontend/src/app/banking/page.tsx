@@ -7,7 +7,7 @@ import {
   Lock, RefreshCw
 } from 'lucide-react';
 
-const API_BASE = 'http://localhost:5000/api';
+const API_BASE = process.env.API_BASE;
 
 const TOP_BANKS_LOANS = [
   {
