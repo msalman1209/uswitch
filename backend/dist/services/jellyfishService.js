@@ -135,6 +135,9 @@ class JellyfishService {
      * Create an energy search comparison (POST /searches)
      */
     async createSearch(params) {
+        if (!params.mpxn || !String(params.mpxn).trim()) {
+            throw new Error('A valid MPAN (electricity) or MPRN (gas) meter number is required for Jellyfish API search.');
+        }
         const d = new Date();
         d.setDate(d.getDate() + 7);
         const startDate = d.toISOString().split('T')[0];
@@ -146,7 +149,7 @@ class JellyfishService {
             reference: ref,
             energy: params.fuelType === 'electricity' ? 'electricity' : 'gas',
             usage: Math.round(usage),
-            mpxn: params.mpxn || '1537036501',
+            mpxn: String(params.mpxn).trim(),
             startDate: startDate,
             commission: 1.0,
             shortCode: process.env.JELLYFISH_SHORT_CODE || 'NEPOSOLT'
@@ -226,7 +229,18 @@ class JellyfishService {
         const d = new Date();
         d.setDate(d.getDate() + 7);
         const startDate = d.toISOString().split('T')[0];
-        const fullName = `${contractData.client?.firstName || 'Valued'} ${contractData.client?.lastName || 'Customer'}`.trim();
+        const fullName = `${contractData.client?.firstName || ''} ${contractData.client?.lastName || ''}`.trim();
+        const resolvedMpxn = contractData.mpxn ? String(contractData.mpxn).trim() : undefined;
+        const resolvedProductId = Number(contractData.productId || contractData.dealId);
+        if (!resolvedProductId || Number.isNaN(resolvedProductId)) {
+            throw new Error('Valid numeric Jellyfish productId is required to submit a contract.');
+        }
+        if (!resolvedMpxn) {
+            throw new Error('Valid MPAN or MPRN meter number is required to submit a Jellyfish contract.');
+        }
+        if (!contractData.client?.email) {
+            throw new Error('Customer email is required to submit a Jellyfish contract.');
+        }
         let searchPayload = undefined;
         if (contractData.searchId) {
             if (typeof contractData.searchId === 'object') {
@@ -247,10 +261,10 @@ class JellyfishService {
         if (!searchPayload) {
             searchPayload = {
                 params: {
-                    reference: contractData.searchId || contractData.mpxn || '1537036501',
+                    reference: contractData.searchId || resolvedMpxn,
                     energy: contractData.energy === 'electricity' ? 'electricity' : 'gas',
-                    usage: Number(contractData.estimatedAnnualUsage || contractData.usage) || 12000,
-                    mpxn: contractData.mpxn || '1537036501',
+                    usage: Number(contractData.estimatedAnnualUsage || contractData.usage),
+                    mpxn: resolvedMpxn,
                     startDate: contractData.startDate || startDate,
                     commission: 1,
                     shortCode: process.env.JELLYFISH_SHORT_CODE || 'NEPOSOLT'
@@ -260,28 +274,32 @@ class JellyfishService {
         const payload = {
             search: searchPayload,
             channel: process.env.JELLYFISH_SHORT_CODE || 'NEPOSOLT',
-            agentEmail: process.env.JELLYFISH_EMAIL || 'myownsales@outlook.com',
+            agentEmail: process.env.JELLYFISH_EMAIL,
             ...(contractData.companyName ? { companyName: contractData.companyName } : {}),
             ...(contractData.companyRegistrationNumber ? { companyRegistrationNumber: contractData.companyRegistrationNumber } : {}),
             startDate: contractData.startDate || startDate,
-            productId: Number(contractData.productId || contractData.dealId) || 7753064,
+            productId: resolvedProductId,
             energy: contractData.energy === 'electricity' ? 'electricity' : 'gas',
-            estimatedAnnualUsage: Number(contractData.estimatedAnnualUsage || contractData.usage) || 12000,
-            mpxn: contractData.mpxn || '1537036501',
+            estimatedAnnualUsage: Number(contractData.estimatedAnnualUsage || contractData.usage),
+            mpxn: resolvedMpxn,
             commissionPerUnit: 1,
             contact: {
                 title: contractData.client?.title || 'Mr',
-                firstName: contractData.client?.firstName || 'Valued',
-                lastName: contractData.client?.lastName || 'Customer',
+                firstName: contractData.client?.firstName || '',
+                lastName: contractData.client?.lastName || '',
                 position: contractData.client?.position || 'Account Holder',
-                email: contractData.client?.email || 'customer@example.com',
-                phone: contractData.client?.phone || '07123456789'
+                email: contractData.client.email,
+                ...(contractData.client?.phone ? { phone: contractData.client.phone } : {})
             },
-            bank: {
-                accountName: contractData.directDebit?.accountName || fullName,
-                accountNumber: contractData.directDebit?.accountNumber || '12345678',
-                sortCode: contractData.directDebit?.sortCode || '200000'
-            },
+            ...(contractData.directDebit?.accountNumber && contractData.directDebit?.sortCode
+                ? {
+                    bank: {
+                        accountName: contractData.directDebit.accountName || fullName,
+                        accountNumber: contractData.directDebit.accountNumber,
+                        sortCode: contractData.directDebit.sortCode
+                    }
+                }
+                : {}),
             test: process.env.JELLYFISH_TEST_MODE === 'true'
         };
         return await this.request('/contracts', {

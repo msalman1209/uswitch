@@ -98,6 +98,8 @@ function EnergyJourney() {
   const [propertySize, setPropertySize] = useState<'small' | 'medium' | 'large'>('medium');
   const [annualElecKwh, setAnnualElecKwh] = useState(initialType === 'business' ? '30000' : '2900');
   const [annualGasKwh, setAnnualGasKwh] = useState(initialType === 'business' ? '75000' : '11500');
+  const [mpan, setMpan] = useState('');
+  const [mprn, setMprn] = useState('');
   
   // Results Filters & Sorting
   const [filterGreenOnly, setFilterGreenOnly] = useState(false);
@@ -216,28 +218,12 @@ function EnergyJourney() {
         console.warn('Postcode lookup error:', err);
       }
 
-      // Graceful fallback if backend call fails
+      // No synthetic fallback addresses: leave empty if lookup returns no premises so user can enter manually
       if (isCurrent) {
-        const fallbackResi = [
-          `Flat 1, 10 High Street, ${postcode}`,
-          `Flat 2, 10 High Street, ${postcode}`,
-          `Flat 3, 10 High Street, ${postcode}`,
-          `1 High Street, ${postcode}`,
-          `5 High Street, ${postcode}`,
-          `12 High Street, ${postcode}`,
-          `24 High Street, ${postcode}`
-        ];
-        const fallbackBiz = [
-          `Unit 1A, High Street Enterprise Park, ${postcode}`,
-          `Suite 101, Commercial Chambers, 14 High Street, ${postcode}`,
-          `Ground Floor Retail, 24 High Street, ${postcode}`,
-          `Office 3, Business Hub, High Street, ${postcode}`
-        ];
-        setResidentialAddresses(fallbackResi);
-        setBusinessAddresses(fallbackBiz);
-        const active = Array.from(new Set([...fallbackResi, ...fallbackBiz]));
-        setAddressList(active);
-        setSelectedAddress(active[0]);
+        setResidentialAddresses([]);
+        setBusinessAddresses([]);
+        setAddressList([]);
+        setSelectedAddress(addressParam && customerType === initialType ? addressParam : '');
         setAddressLoading(false);
       }
     };
@@ -308,10 +294,12 @@ function EnergyJourney() {
         propertySize,
         annualElecKwh: usageType === 'exact' ? parseFloat(annualElecKwh) : undefined,
         annualGasKwh: usageType === 'exact' ? parseFloat(annualGasKwh) : undefined,
+        mpan: mpan.replace(/\D/g, '') || undefined,
+        mprn: mprn.replace(/\D/g, '') || undefined,
         fuelType
       };
 
-      let response = await fetch(`${API_BASE}/energy/jellyfish/search`, {
+      const response = await fetch(`${API_BASE}/energy/jellyfish/search`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -320,23 +308,15 @@ function EnergyJourney() {
         body: JSON.stringify(payload)
       });
 
+      const data = await parseJsonResponse<any>(response);
       if (!response.ok) {
-        response = await fetch(`${API_BASE}/comparisons/energy`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${(localStorage.getItem('nexgen_token') || localStorage.getItem('uswitch_token')) || ''}`
-          },
-          body: JSON.stringify(payload)
-        });
+        throw new Error(data?.error || 'Live Jellyfish tariff search failed.');
       }
-
-      const data = await parseJsonResponse(response);
       setComparisonResults(data);
       setStep(5);
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error running comparison:', error);
-      alert('Failed to connect to the comparison engine. Please check connection.');
+      alert(error?.message || 'Failed to connect to the live comparison engine. Please check connection.');
     } finally {
       setLoading(false);
     }
@@ -505,10 +485,13 @@ function EnergyJourney() {
         },
         body: JSON.stringify({
           comparisonId: comparisonResults?.comparisonId,
-          searchId: comparisonResults?.searchId,
+          searchId: switchModalDeal.searchReference || comparisonResults?.searchId,
           dealId: switchModalDeal.id,
-          energy: fuelType === 'electricity' ? 'electricity' : 'gas',
-          estimatedAnnualUsage: fuelType === 'electricity' ? resolvedElecKwh : resolvedGasKwh,
+          mpxn: switchModalDeal.mpxn || (switchModalDeal.fuel === 'electricity' ? mpan.replace(/\D/g, '') : mprn.replace(/\D/g, '')) || undefined,
+          mpan: mpan.replace(/\D/g, '') || undefined,
+          mprn: mprn.replace(/\D/g, '') || undefined,
+          energy: switchModalDeal.fuel || (fuelType === 'electricity' ? 'electricity' : 'gas'),
+          estimatedAnnualUsage: (switchModalDeal.fuel || fuelType) === 'electricity' ? resolvedElecKwh : resolvedGasKwh,
           startDate: startD.toISOString().split('T')[0],
           supplierName: switchModalDeal.supplierName,
           planName: switchModalDeal.planName,
@@ -1175,6 +1158,56 @@ function EnergyJourney() {
                 </div>
               )}
 
+              {/* Meter Numbers (MPAN / MPRN) for Live Jellyfish Medusa API */}
+              <div style={{
+                background: '#f8fafc',
+                border: '1px solid #cbd5e1',
+                borderRadius: '14px',
+                padding: '16px 20px',
+                marginBottom: '18px'
+              }}>
+                <div style={{ fontWeight: 700, fontSize: '0.92rem', color: '#0f172a', marginBottom: '4px' }}>
+                  Meter Point References (for Live Jellyfish API Quotes)
+                </div>
+                <p style={{ fontSize: '0.8rem', color: '#64748b', margin: '0 0 12px' }}>
+                  Jellyfish Medusa API quotes live supplier tariffs using your UK meter number (found on your energy bill).
+                </p>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
+                  {(fuelType === 'electricity' || fuelType === 'both') && (
+                    <div>
+                      <label htmlFor="elec-mpan-input" style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
+                        Electricity MPAN (13 digits)
+                      </label>
+                      <input
+                        id="elec-mpan-input"
+                        type="text"
+                        className="form-control"
+                        value={mpan}
+                        onChange={(e) => setMpan(e.target.value)}
+                        placeholder="e.g. 1013080144169"
+                        maxLength={21}
+                      />
+                    </div>
+                  )}
+                  {(fuelType === 'gas' || fuelType === 'both') && (
+                    <div>
+                      <label htmlFor="gas-mprn-input" style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
+                        Gas MPRN (6–12 digits)
+                      </label>
+                      <input
+                        id="gas-mprn-input"
+                        type="text"
+                        className="form-control"
+                        value={mprn}
+                        onChange={(e) => setMprn(e.target.value)}
+                        placeholder="e.g. 1537036501"
+                        maxLength={12}
+                      />
+                    </div>
+                  )}
+                </div>
+              </div>
+
               {customerType === 'residential' && (
                 <div style={{
                   background: '#ffffff',
@@ -1212,16 +1245,18 @@ function EnergyJourney() {
                 </div>
               )}
 
-              {/* Baseline Estimated Cost Box */}
+              {/* Selected Consumption Summary */}
               <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '16px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
                 <div>
-                  <span style={{ fontSize: '0.85rem', color: '#64748b', display: 'block' }}>Current Price Cap Baseline:</span>
-                  <span style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--brand-primary)' }}>
-                    {propertySize === 'small' ? '£84.50 / month (£1,014 / yr)' : propertySize === 'large' ? '£168.20 / month (£2,018 / yr)' : '£124.80 / month (£1,498 / yr)'}
+                  <span style={{ fontSize: '0.85rem', color: '#64748b', display: 'block' }}>Selected Annual Consumption:</span>
+                  <span style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--brand-primary)' }}>
+                    {fuelType !== 'gas' && `${Number(annualElecKwh || 0).toLocaleString()} kWh Elec`}
+                    {fuelType === 'both' && ' · '}
+                    {fuelType !== 'electricity' && `${Number(annualGasKwh || 0).toLocaleString()} kWh Gas`}
                   </span>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#00b050', fontWeight: 700, fontSize: '0.9rem' }}>
-                  <Check size={18} /> Jellyfish Live Tariffs Ready
+                  <Check size={18} /> Jellyfish Live API Ready
                 </div>
               </div>
 
@@ -1272,7 +1307,9 @@ function EnergyJourney() {
                 <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', padding: '12px 20px', borderRadius: '16px', textAlign: 'right' }}>
                   <span style={{ fontSize: '0.8rem', color: '#64748b', display: 'block', fontWeight: 600 }}>{customerType === 'business' ? 'Deemed Rollover Baseline' : 'Current Baseline Cost'}</span>
                   <span style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--brand-primary)' }}>
-                    £{comparisonResults.results.currentPlan?.costMonthly || '124.80'}/mo
+                    {comparisonResults.results.currentPlan?.costMonthly !== undefined
+                      ? `£${Number(comparisonResults.results.currentPlan.costMonthly).toFixed(2)}/mo`
+                      : 'N/A'}
                   </span>
                 </div>
 
@@ -1395,7 +1432,56 @@ function EnergyJourney() {
 
               {/* DEALS LIST */}
               <section className="results-list">
-                {comparisonResults.results.deals
+                {comparisonResults.results.deals.length === 0 ? (
+                  <div style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '18px', padding: '28px', textAlign: 'left' }}>
+                    <h3 style={{ margin: '0 0 8px', fontSize: '1.2rem', fontWeight: 800, color: 'var(--brand-primary)' }}>
+                      {comparisonResults.requiresMpxn ? 'Meter Point Reference Needed for Live Tariffs' : 'No Live Tariffs Returned'}
+                    </h3>
+                    <p style={{ margin: '0 0 18px', color: '#475569', fontSize: '0.92rem' }}>
+                      {comparisonResults.notice || 'Jellyfish Medusa API requires a valid UK Electricity MPAN (13 digits) or Gas MPRN (6–12 digits) to return live quotes.'}
+                    </p>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px', marginBottom: '16px' }}>
+                      {(fuelType === 'electricity' || fuelType === 'both') && (
+                        <div>
+                          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                            Electricity MPAN (13 digits)
+                          </label>
+                          <input
+                            type="text"
+                            className="form-control"
+                            value={mpan}
+                            onChange={(e) => setMpan(e.target.value)}
+                            placeholder="e.g. 1013080144169"
+                            maxLength={21}
+                          />
+                        </div>
+                      )}
+                      {(fuelType === 'gas' || fuelType === 'both') && (
+                        <div>
+                          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                            Gas MPRN (6–12 digits)
+                          </label>
+                          <input
+                            type="text"
+                            className="form-control"
+                            value={mprn}
+                            onChange={(e) => setMprn(e.target.value)}
+                            placeholder="e.g. 1537036501"
+                            maxLength={12}
+                          />
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleRunComparison}
+                      className="btn-primary"
+                      style={{ padding: '12px 24px', fontSize: '0.95rem' }}
+                    >
+                      Fetch Live Jellyfish Tariffs <Sparkles size={16} />
+                    </button>
+                  </div>
+                ) : comparisonResults.results.deals
                   .filter((deal: any) => {
                     if (filterGreenOnly && !deal.isGreen) return false;
                     if (filterNoExitFees && deal.exitFee > 0) return false;
@@ -1429,12 +1515,21 @@ function EnergyJourney() {
                                 <Leaf size={12} /> 100% Green
                               </span>
                             )}
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.75rem', fontWeight: 700, color: '#b45309', background: '#fef3c7', padding: '3px 8px', borderRadius: '999px' }}>
-                              <Star size={12} fill="#b45309" /> {deal.rating || 4.7}
-                            </span>
-                            <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748b', background: '#f1f5f9', padding: '3px 8px', borderRadius: '999px' }}>
-                              {deal.contractLength || 12}M Fixed
-                            </span>
+                            {deal.fuel && (
+                              <span style={{ fontSize: '0.75rem', fontWeight: 700, color: deal.fuel === 'electricity' ? '#0369a1' : '#b45309', background: deal.fuel === 'electricity' ? '#e0f2fe' : '#ffedd5', padding: '3px 8px', borderRadius: '999px', textTransform: 'capitalize' }}>
+                                {deal.fuel}
+                              </span>
+                            )}
+                            {deal.rating !== null && deal.rating !== undefined && (
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.75rem', fontWeight: 700, color: '#b45309', background: '#fef3c7', padding: '3px 8px', borderRadius: '999px' }}>
+                                <Star size={12} fill="#b45309" /> {deal.rating}
+                              </span>
+                            )}
+                            {deal.contractLength && (
+                              <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748b', background: '#f1f5f9', padding: '3px 8px', borderRadius: '999px' }}>
+                                {deal.contractLength}M {deal.fixed === false ? 'Variable' : 'Fixed'}
+                              </span>
+                            )}
                             {customerType === 'business' && (
                               <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#1e40af', background: '#dbeafe', padding: '3px 8px', borderRadius: '999px' }}>
                                 CCL Exemption Eligible
@@ -1492,42 +1587,50 @@ function EnergyJourney() {
                         {/* Expandable Tariff Rates Breakdown */}
                         {isExpanded && (
                           <div style={{ gridColumn: '1 / -1', borderTop: '1px solid #f1f5f9', paddingTop: '16px', marginTop: '12px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px', background: '#f8fafc', padding: '18px', borderRadius: '14px' }}>
-                            <div>
-                              <span style={{ fontSize: '0.75rem', color: '#64748b', textTransform: 'uppercase', fontWeight: 700, display: 'block' }}>Electricity Rate Breakdown</span>
-                              <span style={{ display: 'block', fontWeight: 800, color: 'var(--brand-primary)', fontSize: '1rem' }}>
-                                {deal.elecUnitRate ? `${(deal.elecUnitRate * 100).toFixed(2)}p / kWh` : '24.50p / kWh'}
-                              </span>
-                              <span style={{ fontSize: '0.75rem', color: '#059669', display: 'block', marginTop: '2px' }}>
-                                Base: {(deal.elecBaseUnitRate ? deal.elecBaseUnitRate * 100 : (deal.elecUnitRate ? deal.elecUnitRate * 100 - (deal.elecUpliftPence || 2) : 22.5)).toFixed(2)}p + Uplift: +{(deal.elecUpliftPence || 2).toFixed(1)}p
-                              </span>
-                            </div>
-                            <div>
-                              <span style={{ fontSize: '0.75rem', color: '#64748b', textTransform: 'uppercase', fontWeight: 700, display: 'block' }}>Elec Standing Charge</span>
-                              <span style={{ display: 'block', fontWeight: 800, color: 'var(--brand-primary)', fontSize: '1rem' }}>
-                                {deal.elecStandingCharge ? `${(deal.elecStandingCharge * 100).toFixed(2)}p / day` : '53.00p / day'}
-                              </span>
-                              <span style={{ fontSize: '0.75rem', color: '#64748b', display: 'block', marginTop: '2px' }}>
-                                £{deal.elecStandingCharge ? ((deal.elecStandingCharge * 365)).toFixed(2) : '193.45'} / year
-                              </span>
-                            </div>
-                            {fuelType !== 'electricity' && (
+                            {deal.elecUnitRate !== undefined && (
+                              <>
+                                <div>
+                                  <span style={{ fontSize: '0.75rem', color: '#64748b', textTransform: 'uppercase', fontWeight: 700, display: 'block' }}>Electricity Rate Breakdown</span>
+                                  <span style={{ display: 'block', fontWeight: 800, color: 'var(--brand-primary)', fontSize: '1rem' }}>
+                                    {(deal.elecUnitRate * 100).toFixed(3)}p / kWh
+                                  </span>
+                                  {deal.elecBaseUnitRate !== undefined && (
+                                    <span style={{ fontSize: '0.75rem', color: '#059669', display: 'block', marginTop: '2px' }}>
+                                      Base: {(deal.elecBaseUnitRate * 100).toFixed(3)}p + Uplift: +{(deal.elecUpliftPence || 0).toFixed(1)}p
+                                    </span>
+                                  )}
+                                </div>
+                                <div>
+                                  <span style={{ fontSize: '0.75rem', color: '#64748b', textTransform: 'uppercase', fontWeight: 700, display: 'block' }}>Elec Standing Charge</span>
+                                  <span style={{ display: 'block', fontWeight: 800, color: 'var(--brand-primary)', fontSize: '1rem' }}>
+                                    {deal.elecStandingCharge !== undefined ? `${(deal.elecStandingCharge * 100).toFixed(2)}p / day` : '0.00p / day'}
+                                  </span>
+                                  <span style={{ fontSize: '0.75rem', color: '#64748b', display: 'block', marginTop: '2px' }}>
+                                    £{((deal.elecStandingCharge || 0) * 365).toFixed(2)} / year
+                                  </span>
+                                </div>
+                              </>
+                            )}
+                            {deal.gasUnitRate !== undefined && (
                               <>
                                 <div>
                                   <span style={{ fontSize: '0.75rem', color: '#64748b', textTransform: 'uppercase', fontWeight: 700, display: 'block' }}>Gas Rate Breakdown</span>
                                   <span style={{ display: 'block', fontWeight: 800, color: 'var(--brand-primary)', fontSize: '1rem' }}>
-                                    {deal.gasUnitRate ? `${(deal.gasUnitRate * 100).toFixed(2)}p / kWh` : '6.24p / kWh'}
+                                    {(deal.gasUnitRate * 100).toFixed(3)}p / kWh
                                   </span>
-                                  <span style={{ fontSize: '0.75rem', color: '#059669', display: 'block', marginTop: '2px' }}>
-                                    Base: {(deal.gasBaseUnitRate ? deal.gasBaseUnitRate * 100 : (deal.gasUnitRate ? deal.gasUnitRate * 100 - (deal.gasUpliftPence || 1) : 5.24)).toFixed(2)}p + Uplift: +{(deal.gasUpliftPence || 1).toFixed(1)}p
-                                  </span>
+                                  {deal.gasBaseUnitRate !== undefined && (
+                                    <span style={{ fontSize: '0.75rem', color: '#059669', display: 'block', marginTop: '2px' }}>
+                                      Base: {(deal.gasBaseUnitRate * 100).toFixed(3)}p + Uplift: +{(deal.gasUpliftPence || 0).toFixed(1)}p
+                                    </span>
+                                  )}
                                 </div>
                                 <div>
                                   <span style={{ fontSize: '0.75rem', color: '#64748b', textTransform: 'uppercase', fontWeight: 700, display: 'block' }}>Gas Standing Charge</span>
                                   <span style={{ display: 'block', fontWeight: 800, color: 'var(--brand-primary)', fontSize: '1rem' }}>
-                                    {deal.gasStandingCharge ? `${(deal.gasStandingCharge * 100).toFixed(2)}p / day` : '31.40p / day'}
+                                    {deal.gasStandingCharge !== undefined ? `${(deal.gasStandingCharge * 100).toFixed(2)}p / day` : '0.00p / day'}
                                   </span>
                                   <span style={{ fontSize: '0.75rem', color: '#64748b', display: 'block', marginTop: '2px' }}>
-                                    £{deal.gasStandingCharge ? ((deal.gasStandingCharge * 365)).toFixed(2) : '114.61'} / year
+                                    £{((deal.gasStandingCharge || 0) * 365).toFixed(2)} / year
                                   </span>
                                 </div>
                               </>
@@ -1777,7 +1880,7 @@ function EnergyJourney() {
                           {fuelType !== 'electricity' && (
                             <>• Gas Volume Uplift: <strong>{comparisonResults?.results?.volumeTier?.gas?.ratePence || 1}p / kWh</strong><br /></>
                           )}
-                          • Estimated Annual Broker Commission: <strong>£{(comparisonResults?.results?.volumeTier?.totalBrokerFeeAnnual || comparisonResults?.results?.volumeTier?.totalAnnualBrokerFee)?.toLocaleString() || '1,350'} / year</strong>
+                          • Estimated Annual Broker Commission: <strong>£{((comparisonResults?.results?.volumeTier?.totalBrokerFeeAnnual ?? comparisonResults?.results?.volumeTier?.totalAnnualBrokerFee) || 0).toLocaleString()} / year</strong>
                         </div>
                         <p style={{ margin: 0, fontSize: '0.74rem', color: '#64748b' }}>
                           This commission is paid directly to NexGen Power Solutions by the chosen energy supplier over the duration of your contract. No separate broker invoice will be issued.
@@ -2000,7 +2103,7 @@ function EnergyJourney() {
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', fontSize: '0.85rem' }}>
                       <div>
                         <span style={{ color: '#64748b', display: 'block', fontSize: '0.75rem' }}>Contract Reference:</span>
-                        <strong style={{ color: 'var(--brand-primary)', fontSize: '0.95rem' }}>{switchSuccess.contractId || 'NXG-CONT-862658'}</strong>
+                        <strong style={{ color: 'var(--brand-primary)', fontSize: '0.95rem' }}>{switchSuccess.contractId}</strong>
                       </div>
                       <div>
                         <span style={{ color: '#64748b', display: 'block', fontSize: '0.75rem' }}>Selected Supplier:</span>
@@ -2036,15 +2139,17 @@ function EnergyJourney() {
 
                   {/* Download PDF & Dashboard Actions */}
                   <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', flexWrap: 'wrap' }}>
-                    <a 
-                      href={`${API_BASE}/energy/jellyfish/contract/${switchSuccess.contractId || 'NXG-CONT-862658'}/document`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="btn-outline"
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '12px 20px', textDecoration: 'none' }}
-                    >
-                      <Download size={16} /> Download Signed Contract & LOA (PDF)
-                    </a>
+                    {switchSuccess.contractId && (
+                      <a 
+                        href={`${API_BASE}/energy/jellyfish/contract/${switchSuccess.contractId}/document`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn-outline"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '12px 20px', textDecoration: 'none' }}
+                      >
+                        <Download size={16} /> Download Signed Contract & LOA (PDF)
+                      </a>
+                    )}
                     <button 
                       onClick={() => router.push('/dashboard')} 
                       className="btn-primary"

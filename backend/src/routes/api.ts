@@ -211,158 +211,6 @@ router.put('/auth/profile', authMiddleware, updateProfile);
 
 // ==================== 2. COMPARISON ENGINES ROUTES & FUNCTIONS ====================
 
-const MOCK_ENERGY_DEALS = [
-  {
-    supplierName: 'Fuse Energy',
-    planName: 'Fixed July 2026 (15m) V7',
-    elecUnitRate: 0.205,
-    elecStandingCharge: 0.45,
-    gasUnitRate: 0.051,
-    gasStandingCharge: 0.28,
-    exitFee: 50.00,
-    isGreen: true,
-    rating: 4.8
-  },
-  {
-    supplierName: 'Octopus Energy',
-    planName: 'Octopus Fixed 12M',
-    elecUnitRate: 0.212,
-    elecStandingCharge: 0.48,
-    gasUnitRate: 0.053,
-    gasStandingCharge: 0.29,
-    exitFee: 75.00,
-    isGreen: true,
-    rating: 4.7
-  },
-  {
-    supplierName: 'E.ON Next',
-    planName: 'Next Fixed 1 Year',
-    elecUnitRate: 0.218,
-    elecStandingCharge: 0.51,
-    gasUnitRate: 0.055,
-    gasStandingCharge: 0.31,
-    exitFee: 100.00,
-    isGreen: true,
-    rating: 4.2
-  },
-  {
-    supplierName: 'British Gas',
-    planName: 'Price Promise Fixed v12',
-    elecUnitRate: 0.222,
-    elecStandingCharge: 0.53,
-    gasUnitRate: 0.056,
-    gasStandingCharge: 0.32,
-    exitFee: 150.00,
-    isGreen: false,
-    rating: 4.0
-  },
-  {
-    supplierName: 'EDF Energy',
-    planName: 'EDF Essentials Fixed 1Yr',
-    elecUnitRate: 0.225,
-    elecStandingCharge: 0.52,
-    gasUnitRate: 0.058,
-    gasStandingCharge: 0.30,
-    exitFee: 75.00,
-    isGreen: true,
-    rating: 4.1
-  }
-];
-
-const MOCK_BUSINESS_ENERGY_DEALS = [
-  {
-    supplierName: 'British Gas Business',
-    planName: 'Business Fixed 12M Protect',
-    elecUnitRate: 0.224,
-    elecStandingCharge: 0.65,
-    gasUnitRate: 0.054,
-    gasStandingCharge: 0.40,
-    contractLength: 12,
-    exitFee: 0,
-    isGreen: false,
-    rating: 4.6,
-    features: ['Fixed rate price lock', 'Dedicated business account manager', 'Free smart meter installation']
-  },
-  {
-    supplierName: 'Octopus Energy for Business',
-    planName: 'Business 24M Green Fixed',
-    elecUnitRate: 0.218,
-    elecStandingCharge: 0.58,
-    gasUnitRate: 0.052,
-    gasStandingCharge: 0.38,
-    contractLength: 24,
-    exitFee: 0,
-    isGreen: true,
-    rating: 4.9,
-    features: ['100% Renewable electricity (REGO)', 'No exit fees for small business', 'Carbon neutral gas option']
-  },
-  {
-    supplierName: 'TotalEnergies Gas & Power',
-    planName: 'Pure Commercial 12M Saver',
-    elecUnitRate: 0.215,
-    elecStandingCharge: 0.60,
-    gasUnitRate: 0.049,
-    gasStandingCharge: 0.35,
-    contractLength: 12,
-    exitFee: 0,
-    isGreen: true,
-    rating: 4.7,
-    features: ['Lowest unit rates for SMEs', 'Automated bill management', 'Climate Change Levy (CCL) compliant']
-  },
-  {
-    supplierName: 'EDF Energy Business',
-    planName: 'Commercial Freedom Fixed 36M',
-    elecUnitRate: 0.210,
-    elecStandingCharge: 0.62,
-    gasUnitRate: 0.050,
-    gasStandingCharge: 0.36,
-    contractLength: 36,
-    exitFee: 0,
-    isGreen: false,
-    rating: 4.5,
-    features: ['3-Year inflation protection', 'Zero peak-demand penalty', 'Ideal for long-term lease premises']
-  },
-  {
-    supplierName: 'E.ON Next Business',
-    planName: 'Next Business 1 Year Fixed',
-    elecUnitRate: 0.221,
-    elecStandingCharge: 0.60,
-    gasUnitRate: 0.053,
-    gasStandingCharge: 0.39,
-    contractLength: 12,
-    exitFee: 0,
-    isGreen: true,
-    rating: 4.6,
-    features: ['100% Renewable backed by UK wind', 'Online customer dashboard', 'Direct Debit automated discount']
-  },
-  {
-    supplierName: 'SmartestEnergy Business',
-    planName: 'Commercial Eco Smart Fixed',
-    elecUnitRate: 0.219,
-    elecStandingCharge: 0.55,
-    gasUnitRate: 0.051,
-    gasStandingCharge: 0.37,
-    contractLength: 12,
-    exitFee: 0,
-    isGreen: true,
-    rating: 4.7,
-    features: ['Certified British renewable sources', 'Eco certificate for marketing', 'Transparent pass-through billing']
-  },
-  {
-    supplierName: 'Corona Energy',
-    planName: 'SME Commercial Rate Guard 24M',
-    elecUnitRate: 0.220,
-    elecStandingCharge: 0.59,
-    gasUnitRate: 0.052,
-    gasStandingCharge: 0.39,
-    contractLength: 24,
-    exitFee: 0,
-    isGreen: false,
-    rating: 4.4,
-    features: ['Fixed unit rates for 2 full years', 'Tailored for hospitality and retail', 'Simple single bill for multi-site']
-  }
-];
-
 /**
  * Volume-based Energy Uplift & Broker Intermediary Fee Calculation
  * Electricity & Gas Tiers:
@@ -593,6 +441,8 @@ function buildEnergyInputData(params: {
   contractEndDate?: string | null;
   signatoryName?: string | null;
   signatoryRole?: string | null;
+  mpan?: string | null;
+  mprn?: string | null;
   jellyfishSearchId?: string | number | null;
 }) {
   const isCommercial = Boolean(params.isBusiness || params.customerType === 'business');
@@ -617,6 +467,8 @@ function buildEnergyInputData(params: {
     propertySize: params.propertySize || 'medium',
     elecUsage: params.elecUsage ?? null,
     gasUsage: params.gasUsage ?? null,
+    mpan: params.mpan || null,
+    mprn: params.mprn || null,
     businessName: isCommercial ? (params.businessName || null) : null,
     businessType: isCommercial ? (params.businessType || null) : null,
     companyNumber: isCommercial ? (params.companyNumber || null) : null,
@@ -661,170 +513,7 @@ async function persistEnergyComparison(params: {
 }
 
 export async function runEnergyComparison(req: AuthRequest, res: Response) {
-  const {
-    postcode,
-    address,
-    currentSupplier,
-    currentPlanName,
-    elecSupplier,
-    gasSupplier,
-    sameSupplier,
-    paymentMethod,
-    usageType,
-    propertySize,
-    annualElecKwh,
-    annualGasKwh,
-    fuelType = 'both',
-    customerType = 'residential',
-    customerEmail,
-    isBusiness = false,
-    businessName,
-    businessType,
-    companyNumber,
-    vatNumber,
-    sector,
-    contractEndDate,
-    signatoryName,
-    signatoryRole
-  } = req.body;
-
-  try {
-    if (!postcode) {
-      return res.status(400).json({ error: 'Postcode is required' });
-    }
-
-    const isCommercial = isBusiness === true || customerType === 'business';
-
-    let elecUsage = isCommercial ? 30000 : 2900;
-    let gasUsage = isCommercial ? 75000 : 11500;
-
-    if (usageType === 'exact') {
-      if (annualElecKwh) elecUsage = parseFloat(annualElecKwh);
-      if (annualGasKwh) gasUsage = parseFloat(annualGasKwh);
-    } else {
-      if (isCommercial) {
-        if (propertySize === 'small' || propertySize === 'micro') {
-          elecUsage = 10000;
-          gasUsage = 25000;
-        } else if (propertySize === 'large') {
-          elecUsage = 85000;
-          gasUsage = 200000;
-        }
-      } else {
-        if (propertySize === 'small') {
-          elecUsage = 1800;
-          gasUsage = 6000;
-        } else if (propertySize === 'large') {
-          elecUsage = 4300;
-          gasUsage = 17000;
-        }
-      }
-    }
-
-    const currentElecUnit = isCommercial ? 0.285 : 0.245;
-    const currentElecStanding = isCommercial ? 0.85 : 0.60;
-    const currentGasUnit = isCommercial ? 0.075 : 0.062;
-    const currentGasStanding = isCommercial ? 0.55 : 0.31;
-
-    let currentElecAnnual = 0;
-    let currentGasAnnual = 0;
-
-    if (fuelType === 'both' || fuelType === 'electricity') {
-      currentElecAnnual = (elecUsage * currentElecUnit) + (currentElecStanding * 365);
-    }
-    if (fuelType === 'both' || fuelType === 'gas') {
-      currentGasAnnual = (gasUsage * currentGasUnit) + (currentGasStanding * 365);
-    }
-
-    const currentAnnualCost = currentElecAnnual + currentGasAnnual;
-    const currentMonthlyCost = currentAnnualCost / 12;
-
-    const dealsPool = isCommercial ? MOCK_BUSINESS_ENERGY_DEALS : MOCK_ENERGY_DEALS;
-
-    const deals = dealsPool.map((deal, idx) => {
-      let dealElecAnnual = 0;
-      let dealGasAnnual = 0;
-
-      if (fuelType === 'both' || fuelType === 'electricity') {
-        dealElecAnnual = (elecUsage * deal.elecUnitRate) + (deal.elecStandingCharge * 365);
-      }
-      if (fuelType === 'both' || fuelType === 'gas') {
-        dealGasAnnual = (gasUsage * deal.gasUnitRate) + (deal.gasStandingCharge * 365);
-      }
-
-      const dealAnnualCost = dealElecAnnual + dealGasAnnual;
-      const dealMonthlyCost = dealAnnualCost / 12;
-      const annualSaving = currentAnnualCost - dealAnnualCost;
-
-      return {
-        id: `deal-${idx + 1}`,
-        supplierName: deal.supplierName,
-        planName: deal.planName,
-        costMonthly: parseFloat(dealMonthlyCost.toFixed(2)),
-        costAnnual: parseFloat(dealAnnualCost.toFixed(2)),
-        savingAnnual: parseFloat((annualSaving > 0 ? annualSaving : (isCommercial ? 480 : 150)).toFixed(2)),
-        exitFee: deal.exitFee,
-        isGreen: deal.isGreen,
-        rating: deal.rating,
-        contractLength: (deal as any).contractLength || 12,
-        features: (deal as any).features || [],
-        isBusiness: isCommercial
-      };
-    }).sort((a, b) => b.savingAnnual - a.savingAnnual);
-
-    const resolvedEmail = (typeof customerEmail === 'string' && customerEmail.trim())
-      ? customerEmail.trim()
-      : (req.user?.email || null);
-
-    const inputData = buildEnergyInputData({
-      postcode,
-      address,
-      customerType,
-      isBusiness: isCommercial,
-      customerEmail: resolvedEmail,
-      fuelType,
-      currentSupplier,
-      currentPlanName,
-      elecSupplier,
-      gasSupplier,
-      sameSupplier,
-      paymentMethod,
-      usageType,
-      propertySize,
-      elecUsage,
-      gasUsage,
-      businessName,
-      businessType,
-      companyNumber,
-      vatNumber,
-      sector,
-      contractEndDate,
-      signatoryName,
-      signatoryRole
-    });
-
-    const results = {
-      currentPlan: {
-        costMonthly: parseFloat(currentMonthlyCost.toFixed(2)),
-        costAnnual: parseFloat(currentAnnualCost.toFixed(2))
-      },
-      deals
-    };
-
-    const comparisonId = await persistEnergyComparison({
-      userId: req.user ? req.user.id : null,
-      inputData,
-      results
-    });
-
-    return res.json({
-      comparisonId,
-      inputData,
-      results
-    });
-  } catch (error: any) {
-    return res.status(500).json({ error: error.message || 'Comparison failed' });
-  }
+  return createJellyfishSearch(req, res);
 }
 router.post('/comparisons/energy', optionalAuth, runEnergyComparison);
 
@@ -1010,6 +699,81 @@ router.get('/utrack/usage', authMiddleware, getSmartMeterUsage);
 
 // ==================== 5. JELLYFISH ENERGY SEARCH & SWITCHING ENGINE ====================
 
+function cleanDigits(val: unknown): string {
+  return typeof val === 'string' || typeof val === 'number'
+    ? String(val).replace(/\D/g, '')
+    : '';
+}
+
+function mapJellyfishProductToDeal(params: {
+  item: any;
+  fuel: 'electricity' | 'gas';
+  searchReference: string | number;
+  mpxn: string;
+  baselineAnnual: number;
+  isCommercial: boolean;
+  upliftPence: number;
+  totalBrokerFeeAnnual: number;
+  totalBrokerFeeMonthly: number;
+  volumeTierSummary: any;
+}) {
+  const { item, fuel, searchReference, mpxn, baselineAnnual, isCommercial, upliftPence } = params;
+  const annual = Number(
+    item.costs?.annualCost ?? item.costAnnual ?? item.annualCost ?? item.annualSpend ?? 0
+  );
+  const monthly = Number(
+    item.costs?.monthlyCost ?? item.costMonthly ?? item.monthlyCost ?? item.monthlySpend ?? (annual / 12)
+  );
+  const saving = Math.max(0, baselineAnnual - annual);
+
+  const unitRatePence = Number(item.allOrDayUnitRate ?? item.unitRate ?? 0);
+  const standingChargePence = Number(item.standingCharge ?? 0);
+  const unitRateGbp = unitRatePence > 0 ? parseFloat((unitRatePence / 100).toFixed(4)) : undefined;
+  const standingChargeGbp = standingChargePence > 0 ? parseFloat((standingChargePence / 100).toFixed(4)) : 0;
+
+  return {
+    id: item.id || item.productId,
+    searchReference,
+    mpxn,
+    fuel,
+    supplierName: item.supplierName || item.supplier?.name || 'Jellyfish Energy',
+    planName: item.planName || item.tariffName || item.name,
+    description: item.description || null,
+    costMonthly: parseFloat(monthly.toFixed(2)),
+    costAnnual: parseFloat(annual.toFixed(2)),
+    savingAnnual: parseFloat(saving.toFixed(2)),
+    exitFee: item.exitFee !== undefined ? Number(item.exitFee) : 0,
+    isGreen: Boolean(
+      item.isGreen ||
+      item.green ||
+      (Array.isArray(item.facts) && item.facts.some((f: string) => f.toLowerCase().includes('green') || f.toLowerCase().includes('renewable')))
+    ),
+    rating: item.rating ?? null,
+    contractLength: item.term || item.contractLength || item.termMonths || null,
+    fixed: Boolean(item.fixed),
+    meterType: item.meterType || null,
+    features: Array.isArray(item.facts) ? item.facts : (Array.isArray(item.features) ? item.features : []),
+    isBusiness: isCommercial,
+    ...(fuel === 'electricity'
+      ? {
+          elecUnitRate: unitRateGbp,
+          elecBaseUnitRate: unitRateGbp !== undefined ? parseFloat(Math.max(0, unitRateGbp - upliftPence / 100).toFixed(4)) : undefined,
+          elecUpliftPence: upliftPence,
+          elecStandingCharge: standingChargeGbp,
+        }
+      : {
+          gasUnitRate: unitRateGbp,
+          gasBaseUnitRate: unitRateGbp !== undefined ? parseFloat(Math.max(0, unitRateGbp - upliftPence / 100).toFixed(4)) : undefined,
+          gasUpliftPence: upliftPence,
+          gasStandingCharge: standingChargeGbp,
+        }),
+    brokerFeeAnnual: item.costs?.annualCommission ?? params.totalBrokerFeeAnnual,
+    brokerFeeMonthly: item.costs?.monthlyCommission ?? params.totalBrokerFeeMonthly,
+    volumeTier: params.volumeTierSummary,
+    raw: item
+  };
+}
+
 export async function createJellyfishSearch(req: AuthRequest, res: Response) {
   const {
     postcode,
@@ -1035,7 +799,9 @@ export async function createJellyfishSearch(req: AuthRequest, res: Response) {
     contractEndDate,
     signatoryName,
     signatoryRole,
-    meterType
+    mpan,
+    mprn,
+    mpxn
   } = req.body;
 
   try {
@@ -1044,6 +810,9 @@ export async function createJellyfishSearch(req: AuthRequest, res: Response) {
     }
 
     const isCommercial = isBusiness === true || customerType === 'business';
+    const rawMpxnDigits = cleanDigits(mpxn);
+    const resolvedMpan = cleanDigits(mpan) || (rawMpxnDigits.length === 13 ? rawMpxnDigits : '');
+    const resolvedMprn = cleanDigits(mprn) || (rawMpxnDigits.length >= 6 && rawMpxnDigits.length <= 12 ? rawMpxnDigits : '');
 
     let elecUsage = isCommercial ? 30000 : 2900;
     let gasUsage = isCommercial ? 75000 : 11500;
@@ -1114,114 +883,112 @@ export async function createJellyfishSearch(req: AuthRequest, res: Response) {
     const currentMonthlyCost = currentAnnualCost / 12;
 
     let searchId: string | number | null = null;
+    const searchIds: Record<string, string | number> = {};
     let deals: any[] = [];
     let isLiveJellyfish = false;
+    let apiErrorNotice: string | null = null;
 
-    // Search via Jellyfish Energy Medusa API (for domestic residential supply)
-    if (process.env.JELLYFISH_BASE_URL && !isCommercial) {
-      try {
-        console.log(`[NexGen API] Initiating live Jellyfish Medusa Search for postcode=${postcode}, fuelType=${fuelType}`);
-        const searchResp = await jellyfishService.createSearch({
-          postcode,
-          address,
-          fuelType,
-          currentSupplier,
-          paymentMethod,
-          propertySize,
-          annualElecKwh: elecUsage,
-          annualGasKwh: gasUsage
-        });
+    const wantsElec = fuelType === 'electricity' || fuelType === 'both';
+    const wantsGas = fuelType === 'gas' || fuelType === 'both';
+    const hasRelevantMpxn = Boolean((wantsElec && resolvedMpan) || (wantsGas && resolvedMprn));
 
-        searchId = searchResp.id || searchResp.searchId || searchResp._id || null;
+    if (process.env.JELLYFISH_BASE_URL && hasRelevantMpxn) {
+      const tasks: Array<Promise<void>> = [];
 
-        if (searchId) {
-          const resultsResp = await jellyfishService.getSearchResults(searchId);
-          const rawDeals = Array.isArray(resultsResp)
-            ? resultsResp
-            : ((resultsResp as any)?.products || (resultsResp as any)?.deals || (resultsResp as any)?.tariffs || []);
-
-          if (rawDeals && rawDeals.length > 0) {
-            isLiveJellyfish = true;
-            deals = rawDeals.map((item: any, idx: number) => {
-              const annual = item.costs?.annualCost || item.costAnnual || item.annualCost || item.annualSpend || (item.costMonthly ? item.costMonthly * 12 : 1200);
-              const monthly = item.costs?.monthlyCost || item.costMonthly || item.monthlyCost || item.monthlySpend || (annual / 12);
-              const saving = item.savingAnnual || item.annualSaving || (currentAnnualCost - annual);
-
-              return {
-                id: item.id || item.productId || `jf-${idx + 1}`,
-                supplierName: item.supplierName || item.supplier?.name || 'Jellyfish Energy',
-                planName: item.planName || item.tariffName || item.name || 'Fixed Energy Tariff',
-                costMonthly: parseFloat(monthly.toFixed(2)),
-                costAnnual: parseFloat(annual.toFixed(2)),
-                savingAnnual: parseFloat(saving > 0 ? saving.toFixed(2) : '150.00'),
-                exitFee: item.exitFee !== undefined ? item.exitFee : (item.fixed ? 30.00 : 0.00),
-                isGreen: !!(item.isGreen || item.green || (item.facts && item.facts.some((f: string) => f.toLowerCase().includes('green')))),
-                rating: item.rating || 4.7,
-                contractLength: item.term || item.contractLength || item.termMonths || 12,
-                unitRate: item.unitRate,
-                standingCharge: item.standingCharge,
-                features: item.features || (isCommercial ? ['B2B Fixed Price Protection', 'Corporate Renewable Certified'] : ['Fixed Price Protection', 'No Interruption Guarantee']),
-                isBusiness: isCommercial,
-                raw: item
-              };
+      if (wantsElec && resolvedMpan) {
+        tasks.push((async () => {
+          try {
+            const searchResp = await jellyfishService.createSearch({
+              postcode,
+              address,
+              fuelType: 'electricity',
+              currentSupplier,
+              paymentMethod,
+              propertySize,
+              annualElecKwh: elecUsage,
+              mpxn: resolvedMpan
             });
+            const elecSearchId = searchResp.id || searchResp.searchId || searchResp._id || null;
+            if (elecSearchId) {
+              searchIds.electricity = elecSearchId;
+              searchId = searchId || elecSearchId;
+              const rawDeals = await jellyfishService.getSearchResults(elecSearchId);
+              if (Array.isArray(rawDeals) && rawDeals.length > 0) {
+                isLiveJellyfish = true;
+                for (const item of rawDeals) {
+                  deals.push(mapJellyfishProductToDeal({
+                    item,
+                    fuel: 'electricity',
+                    searchReference: elecSearchId,
+                    mpxn: resolvedMpan,
+                    baselineAnnual: currentElecAnnual || currentAnnualCost,
+                    isCommercial,
+                    upliftPence: elecUplift.ratePence,
+                    totalBrokerFeeAnnual,
+                    totalBrokerFeeMonthly,
+                    volumeTierSummary
+                  }));
+                }
+              }
+            }
+          } catch (err: any) {
+            apiErrorNotice = err.message || 'Jellyfish electricity search failed';
+            console.warn('Jellyfish electricity search notice:', apiErrorNotice);
           }
-        }
-      } catch (jfErr: any) {
-        console.warn('Jellyfish live search attempt notice:', jfErr.message);
+        })());
       }
+
+      if (wantsGas && resolvedMprn) {
+        tasks.push((async () => {
+          try {
+            const searchResp = await jellyfishService.createSearch({
+              postcode,
+              address,
+              fuelType: 'gas',
+              currentSupplier,
+              paymentMethod,
+              propertySize,
+              annualGasKwh: gasUsage,
+              mpxn: resolvedMprn
+            });
+            const gasSearchId = searchResp.id || searchResp.searchId || searchResp._id || null;
+            if (gasSearchId) {
+              searchIds.gas = gasSearchId;
+              searchId = searchId || gasSearchId;
+              const rawDeals = await jellyfishService.getSearchResults(gasSearchId);
+              if (Array.isArray(rawDeals) && rawDeals.length > 0) {
+                isLiveJellyfish = true;
+                for (const item of rawDeals) {
+                  deals.push(mapJellyfishProductToDeal({
+                    item,
+                    fuel: 'gas',
+                    searchReference: gasSearchId,
+                    mpxn: resolvedMprn,
+                    baselineAnnual: currentGasAnnual || currentAnnualCost,
+                    isCommercial,
+                    upliftPence: gasUplift.ratePence,
+                    totalBrokerFeeAnnual,
+                    totalBrokerFeeMonthly,
+                    volumeTierSummary
+                  }));
+                }
+              }
+            }
+          } catch (err: any) {
+            apiErrorNotice = err.message || 'Jellyfish gas search failed';
+            console.warn('Jellyfish gas search notice:', apiErrorNotice);
+          }
+        })());
+      }
+
+      await Promise.all(tasks);
+    } else if (!hasRelevantMpxn) {
+      apiErrorNotice = 'Electricity MPAN (13 digits) or Gas MPRN (6–12 digits) is required by Jellyfish Energy to quote live tariffs.';
+    } else {
+      apiErrorNotice = 'Jellyfish API configuration (JELLYFISH_BASE_URL) is missing.';
     }
 
-    // High quality fallback energy deals if API returns empty
-    if (deals.length === 0) {
-      const dealsPool = isCommercial ? MOCK_BUSINESS_ENERGY_DEALS : MOCK_ENERGY_DEALS;
-
-      deals = dealsPool.map((s, idx) => {
-        let dealElec = 0;
-        let dealGas = 0;
-        const effectiveElecUnitRate = s.elecUnitRate + elecUplift.ratePerKwh;
-        const effectiveGasUnitRate = s.gasUnitRate + gasUplift.ratePerKwh;
-
-        if (fuelType === 'both' || fuelType === 'electricity') {
-          dealElec = (elecUsage * effectiveElecUnitRate) + (s.elecStandingCharge * 365);
-        }
-        if (fuelType === 'both' || fuelType === 'gas') {
-          dealGas = (gasUsage * effectiveGasUnitRate) + (s.gasStandingCharge * 365);
-        }
-        const annual = dealElec + dealGas;
-        const monthly = annual / 12;
-        const saving = currentAnnualCost - annual;
-
-        return {
-          id: `jf-mock-${idx + 1}`,
-          supplierName: s.supplierName,
-          planName: s.planName,
-          costMonthly: parseFloat(monthly.toFixed(2)),
-          costAnnual: parseFloat(annual.toFixed(2)),
-          savingAnnual: parseFloat((saving > 0 ? saving : (isCommercial ? 480 : 150)).toFixed(2)),
-          exitFee: s.exitFee,
-          isGreen: s.isGreen,
-          rating: s.rating,
-          contractLength: (s as any).contractLength || 12,
-          features: (s as any).features || [],
-          isBusiness: isCommercial,
-          elecBaseUnitRate: s.elecUnitRate,
-          elecUpliftPence: elecUplift.ratePence,
-          elecUnitRate: parseFloat(effectiveElecUnitRate.toFixed(4)),
-          elecStandingCharge: s.elecStandingCharge,
-          gasBaseUnitRate: s.gasUnitRate,
-          gasUpliftPence: gasUplift.ratePence,
-          gasUnitRate: parseFloat(effectiveGasUnitRate.toFixed(4)),
-          gasStandingCharge: s.gasStandingCharge,
-          brokerFeeAnnual: totalBrokerFeeAnnual,
-          brokerFeeMonthly: totalBrokerFeeMonthly,
-          volumeTier: volumeTierSummary
-        };
-      });
-      searchId = searchId || `search_${Date.now()}`;
-    }
-
-    deals.sort((a, b) => b.savingAnnual - a.savingAnnual);
+    deals.sort((a, b) => a.costAnnual - b.costAnnual);
 
     const resolvedEmail = (typeof customerEmail === 'string' && customerEmail.trim())
       ? customerEmail.trim()
@@ -1243,6 +1010,8 @@ export async function createJellyfishSearch(req: AuthRequest, res: Response) {
       propertySize,
       elecUsage,
       gasUsage,
+      mpan: resolvedMpan || null,
+      mprn: resolvedMprn || null,
       businessName,
       businessType,
       companyNumber,
@@ -1262,6 +1031,9 @@ export async function createJellyfishSearch(req: AuthRequest, res: Response) {
       deals,
       volumeTier: volumeTierSummary,
       isLiveJellyfish,
+      requiresMpxn: !hasRelevantMpxn,
+      notice: deals.length === 0 ? apiErrorNotice : null,
+      searchIds,
       isBusiness: isCommercial
     };
 
@@ -1273,12 +1045,15 @@ export async function createJellyfishSearch(req: AuthRequest, res: Response) {
 
     return res.json({
       searchId,
+      searchIds,
       comparisonId,
       customerType: isCommercial ? 'business' : 'residential',
       isBusiness: isCommercial,
       businessName: businessName || null,
       volumeTier: volumeTierSummary,
       isLiveJellyfish,
+      requiresMpxn: !hasRelevantMpxn,
+      notice: deals.length === 0 ? apiErrorNotice : null,
       inputData,
       results
     });
@@ -1708,56 +1483,17 @@ export async function lookupPostcodeAddress(req: Request, res: Response) {
     street = ward || `${district} Road`;
   }
 
-  // 3. Merge all resolved locations (both residential and business) into one unified list
-  const hasGooglePlaces = googleAddresses.length > 0 || googleBusinessAddresses.length > 0;
-  const hasOsmPlaces = osmAddresses.length > 0 || osmBusinessAddresses.length > 0;
-
-  const mergedAddresses = pafAddresses.length > 0 || pafBusinessAddresses.length > 0
-    ? Array.from(new Set([...pafAddresses, ...pafBusinessAddresses]))
-    : hasGooglePlaces
-      ? Array.from(new Set([
-          ...googleAddresses,
-          ...googleBusinessAddresses,
-          ...(resolvedPrimaryAddress ? [resolvedPrimaryAddress] : []),
-          ...(resolvedBusinessLandmark ? [resolvedBusinessLandmark] : []),
-          `Flat 1, 10 ${street}, ${district}, ${formattedPostcode}`,
-          `Flat 2, 10 ${street}, ${district}, ${formattedPostcode}`,
-          `1 ${street}, ${district}, ${formattedPostcode}`,
-          `5 ${street}, ${district}, ${formattedPostcode}`,
-          `12 ${street}, ${district}, ${formattedPostcode}`,
-          `24 ${street}, ${district}, ${formattedPostcode}`
-        ]))
-      : hasOsmPlaces
-        ? Array.from(new Set([
-            ...osmAddresses,
-            ...osmBusinessAddresses,
-            ...(resolvedPrimaryAddress ? [resolvedPrimaryAddress] : []),
-            ...(resolvedBusinessLandmark ? [resolvedBusinessLandmark] : [])
-          ]))
-        : Array.from(new Set([
-            ...(resolvedPrimaryAddress ? [resolvedPrimaryAddress] : []),
-            ...(resolvedBusinessLandmark ? [resolvedBusinessLandmark] : []),
-            `Flat 1, 10 ${street}, ${district}, ${formattedPostcode}`,
-            `Flat 2, 10 ${street}, ${district}, ${formattedPostcode}`,
-            `Flat 3, 10 ${street}, ${district}, ${formattedPostcode}`,
-            `Flat 4, 10 ${street}, ${district}, ${formattedPostcode}`,
-            `Flat 5, 10 ${street}, ${district}, ${formattedPostcode}`,
-            `1 ${street}, ${district}, ${formattedPostcode}`,
-            `3 ${street}, ${district}, ${formattedPostcode}`,
-            `5 ${street}, ${district}, ${formattedPostcode}`,
-            `7 ${street}, ${district}, ${formattedPostcode}`,
-            `12 ${street}, ${district}, ${formattedPostcode}`,
-            `14 ${street}, ${district}, ${formattedPostcode}`,
-            `18 ${street}, ${district}, ${formattedPostcode}`,
-            `24 ${street}, ${district}, ${formattedPostcode}`,
-            `32 ${street}, ${district}, ${formattedPostcode}`,
-            `${district} House, ${street}, ${district}, ${formattedPostcode}`,
-            `Unit 1A, ${district} Enterprise Park, ${street}, ${district}, ${formattedPostcode}`,
-            `Unit 2B, Trade City Commercial Centre, ${street}, ${district}, ${formattedPostcode}`,
-            `Suite 101, Commercial Chambers, 14 ${street}, ${district}, ${formattedPostcode}`,
-            `Ground Floor Retail, 24 ${street}, ${district}, ${formattedPostcode}`,
-            `Office 3, ${district} Business Hub, ${street}, ${district}, ${formattedPostcode}`
-          ]));
+  // 3. Merge real resolved locations (PAF / Google Places / OpenStreetMap) without generating synthetic street numbers
+  const mergedAddresses = Array.from(new Set([
+    ...pafAddresses,
+    ...pafBusinessAddresses,
+    ...googleAddresses,
+    ...googleBusinessAddresses,
+    ...osmAddresses,
+    ...osmBusinessAddresses,
+    ...(resolvedPrimaryAddress ? [resolvedPrimaryAddress] : []),
+    ...(resolvedBusinessLandmark ? [resolvedBusinessLandmark] : [])
+  ]));
 
   const addresses = mergedAddresses;
   const businessAddresses = mergedAddresses;
@@ -1814,6 +1550,8 @@ export async function createEnergyContract(req: AuthRequest, res: Response) {
     let contractResponse: any = null;
     let jellyfishError: string | null = null;
 
+    const resolvedMpxn = req.body.mpxn || req.body.mpan || req.body.mprn;
+
     if (process.env.JELLYFISH_BASE_URL) {
       try {
         contractResponse = await jellyfishService.createContract({
@@ -1821,13 +1559,13 @@ export async function createEnergyContract(req: AuthRequest, res: Response) {
           productId: dealId,
           energy: req.body.energy,
           estimatedAnnualUsage: req.body.estimatedAnnualUsage,
-          mpxn: req.body.mpxn,
+          mpxn: resolvedMpxn,
           startDate: req.body.startDate,
-          companyName: client?.businessName || `${signatoryName} Residence`,
+          companyName: client?.businessName || (signatoryName ? `${signatoryName} Residence` : undefined),
           companyRegistrationNumber: client?.companyNumber,
           client: {
-            firstName: signatoryName.split(' ')[0] || 'Valued',
-            lastName: signatoryName.split(' ').slice(1).join(' ') || 'Customer',
+            firstName: signatoryName.split(' ')[0] || '',
+            lastName: signatoryName.split(' ').slice(1).join(' ') || '',
             email: customerEmail,
             phone: client?.phone,
             position: signatoryRole
@@ -1855,8 +1593,8 @@ export async function createEnergyContract(req: AuthRequest, res: Response) {
       comparisonId,
       searchId,
       dealId,
-      supplierName: supplierName || 'British Gas Business',
-      planName: planName || 'Commercial Fixed Energy Tariff',
+      supplierName: supplierName || 'Jellyfish Energy',
+      planName: planName || 'Fixed Energy Tariff',
       costMonthly: parseFloat(Number(costMonthly || 0).toFixed(2)),
       costAnnual: parseFloat(Number(costAnnual || 0).toFixed(2)),
       savingAnnual: parseFloat(Number(savingAnnual || 0).toFixed(2)),
