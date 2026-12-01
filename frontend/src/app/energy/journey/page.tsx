@@ -114,6 +114,7 @@ function EnergyJourney() {
   // Email & Contact details for Switch & LOA dispatch (starts empty - populated from saved profile or user input)
   const [switchEmail, setSwitchEmail] = useState('');
   const [switchPhone, setSwitchPhone] = useState('');
+  const [usageEmailError, setUsageEmailError] = useState('');
 
   // Digital Signature Pad State
   const [signatureMode, setSignatureMode] = useState<'draw' | 'type'>('draw');
@@ -273,12 +274,22 @@ function EnergyJourney() {
 
   // Run Energy Comparison (Jellyfish Medusa API)
   const handleRunComparison = async () => {
+    const trimmedEmail = switchEmail.trim();
+    if (customerType === 'residential') {
+      const isValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail);
+      if (!isValidEmail) {
+        setUsageEmailError('Please enter a valid email address to view your personalised tariffs.');
+        return;
+      }
+    }
+    setUsageEmailError('');
     setLoading(true);
     try {
       const payload = {
         postcode,
         address: selectedAddress,
         customerType,
+        customerEmail: trimmedEmail || undefined,
         isBusiness: customerType === 'business',
         businessName: customerType === 'business' ? (businessName.trim() || 'My Business Ltd') : undefined,
         businessType: customerType === 'business' ? businessType : undefined,
@@ -289,6 +300,9 @@ function EnergyJourney() {
         signatoryRole: customerType === 'business' ? signatoryRole : undefined,
         contractEndDate: customerType === 'business' ? contractRenewal : undefined,
         currentSupplier: fuelType === 'gas' ? gasSupplier : elecSupplier,
+        elecSupplier,
+        gasSupplier,
+        sameSupplier,
         paymentMethod,
         usageType,
         propertySize,
@@ -1161,6 +1175,43 @@ function EnergyJourney() {
                 </div>
               )}
 
+              {customerType === 'residential' && (
+                <div style={{
+                  background: '#ffffff',
+                  border: `1.5px solid ${usageEmailError ? '#ef4444' : '#cbd5e1'}`,
+                  borderRadius: '14px',
+                  padding: '18px 20px',
+                  marginBottom: '20px'
+                }}>
+                  <label htmlFor="home-quote-email" style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, fontSize: '0.95rem', color: '#0f172a', marginBottom: '8px' }}>
+                    <Mail size={17} style={{ color: '#00b050' }} />
+                    Where should we send your personalised tariff quote? <span style={{ color: '#ef4444' }}>*</span>
+                  </label>
+                  <input
+                    id="home-quote-email"
+                    type="email"
+                    required
+                    className="form-control"
+                    value={switchEmail}
+                    onChange={(e) => {
+                      setSwitchEmail(e.target.value);
+                      if (usageEmailError) setUsageEmailError('');
+                    }}
+                    placeholder="you@example.com"
+                    style={{ width: '100%', padding: '12px 14px', fontSize: '0.95rem' }}
+                  />
+                  {usageEmailError ? (
+                    <span style={{ display: 'block', marginTop: '6px', fontSize: '0.82rem', fontWeight: 600, color: '#dc2626' }}>
+                      {usageEmailError}
+                    </span>
+                  ) : (
+                    <span style={{ display: 'block', marginTop: '6px', fontSize: '0.8rem', color: '#64748b' }}>
+                      Required for home energy quotes — saves your selected tariffs and preferences.
+                    </span>
+                  )}
+                </div>
+              )}
+
               {/* Baseline Estimated Cost Box */}
               <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '16px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
                 <div>
@@ -1424,6 +1475,11 @@ function EnergyJourney() {
                               Price Protected
                             </span>
                           )}
+
+
+
+
+                          
                           <button 
                             onClick={() => openSwitchModal(deal)}
                             className="btn-primary"

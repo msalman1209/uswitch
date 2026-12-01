@@ -75,6 +75,8 @@ exports.handleJellyfishPayoutsOnHold = handleJellyfishPayoutsOnHold;
 exports.handleJellyfishRenewalsReport = handleJellyfishRenewalsReport;
 exports.handleJellyfishObjectionsReport = handleJellyfishObjectionsReport;
 exports.handleJellyfishClientRatingsReport = handleJellyfishClientRatingsReport;
+exports.verifyAdminAccess = verifyAdminAccess;
+exports.getAdminLeads = getAdminLeads;
 const express_1 = require("express");
 const bcryptjs_1 = __importDefault(require("bcryptjs"));
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
@@ -607,8 +609,69 @@ const MOCK_MOBILE_DEALS = [
         dataGb: 50
     }
 ];
+const recentComparisonLeads = [];
+function buildEnergyInputData(params) {
+    const isCommercial = Boolean(params.isBusiness || params.customerType === 'business');
+    const trimmedEmail = typeof params.customerEmail === 'string' && params.customerEmail.trim()
+        ? params.customerEmail.trim()
+        : null;
+    return {
+        postcode: params.postcode,
+        address: params.address || null,
+        customerType: isCommercial ? 'business' : 'residential',
+        isBusiness: isCommercial,
+        customerEmail: trimmedEmail,
+        fuelType: params.fuelType || 'both',
+        currentSupplier: params.currentSupplier || null,
+        currentPlanName: params.currentPlanName || null,
+        elecSupplier: params.elecSupplier || params.currentSupplier || null,
+        gasSupplier: params.gasSupplier || params.currentSupplier || null,
+        sameSupplier: typeof params.sameSupplier === 'boolean' ? params.sameSupplier : null,
+        paymentMethod: params.paymentMethod || 'monthly-direct-debit',
+        usageType: params.usageType || 'estimate',
+        propertySize: params.propertySize || 'medium',
+        elecUsage: params.elecUsage ?? null,
+        gasUsage: params.gasUsage ?? null,
+        businessName: isCommercial ? (params.businessName || null) : null,
+        businessType: isCommercial ? (params.businessType || null) : null,
+        companyNumber: isCommercial ? (params.companyNumber || null) : null,
+        vatNumber: isCommercial ? (params.vatNumber || null) : null,
+        sector: isCommercial ? (params.sector || null) : null,
+        contractEndDate: isCommercial ? (params.contractEndDate || null) : null,
+        signatoryName: isCommercial ? (params.signatoryName || null) : null,
+        signatoryRole: isCommercial ? (params.signatoryRole || null) : null,
+        jellyfishSearchId: params.jellyfishSearchId || null
+    };
+}
+async function persistEnergyComparison(params) {
+    try {
+        const comparison = await models_1.Comparison.create({
+            userId: params.userId,
+            type: 'energy',
+            inputData: params.inputData,
+            results: params.results
+        });
+        return comparison.id;
+    }
+    catch (dbErr) {
+        console.warn('Comparison DB save fallback:', dbErr?.message || dbErr);
+        const fallbackId = `comp_${Date.now()}`;
+        recentComparisonLeads.unshift({
+            id: fallbackId,
+            userId: params.userId,
+            type: 'energy',
+            inputData: params.inputData,
+            results: params.results,
+            createdAt: new Date().toISOString()
+        });
+        if (recentComparisonLeads.length > 100) {
+            recentComparisonLeads.length = 100;
+        }
+        return fallbackId;
+    }
+}
 async function runEnergyComparison(req, res) {
-    const { postcode, currentSupplier, currentPlanName, paymentMethod, usageType, propertySize, annualElecKwh, annualGasKwh, fuelType = 'both', customerType = 'residential', isBusiness = false, businessName, businessType, companyNumber, vatNumber, sector, contractEndDate } = req.body;
+    const { postcode, address, currentSupplier, currentPlanName, elecSupplier, gasSupplier, sameSupplier, paymentMethod, usageType, propertySize, annualElecKwh, annualGasKwh, fuelType = 'both', customerType = 'residential', customerEmail, isBusiness = false, businessName, businessType, companyNumber, vatNumber, sector, contractEndDate, signatoryName, signatoryRole } = req.body;
     try {
         if (!postcode) {
             return res.status(400).json({ error: 'Postcode is required' });
@@ -686,17 +749,35 @@ async function runEnergyComparison(req, res) {
                 isBusiness: isCommercial
             };
         }).sort((a, b) => b.savingAnnual - a.savingAnnual);
-        const inputData = {
+        const resolvedEmail = (typeof customerEmail === 'string' && customerEmail.trim())
+            ? customerEmail.trim()
+            : (req.user?.email || null);
+        const inputData = buildEnergyInputData({
             postcode,
+            address,
+            customerType,
+            isBusiness: isCommercial,
+            customerEmail: resolvedEmail,
+            fuelType,
             currentSupplier,
             currentPlanName,
+            elecSupplier,
+            gasSupplier,
+            sameSupplier,
             paymentMethod,
             usageType,
             propertySize,
-            fuelType,
             elecUsage,
-            gasUsage
-        };
+            gasUsage,
+            businessName,
+            businessType,
+            companyNumber,
+            vatNumber,
+            sector,
+            contractEndDate,
+            signatoryName,
+            signatoryRole
+        });
         const results = {
             currentPlan: {
                 costMonthly: parseFloat(currentMonthlyCost.toFixed(2)),
@@ -704,14 +785,13 @@ async function runEnergyComparison(req, res) {
             },
             deals
         };
-        const comparison = await models_1.Comparison.create({
+        const comparisonId = await persistEnergyComparison({
             userId: req.user ? req.user.id : null,
-            type: 'energy',
             inputData,
             results
         });
         return res.json({
-            comparisonId: comparison.id,
+            comparisonId,
             inputData,
             results
         });
@@ -883,7 +963,7 @@ async function getSmartMeterUsage(req, res) {
 router.get('/utrack/usage', authMiddleware, getSmartMeterUsage);
 // ==================== 5. JELLYFISH ENERGY SEARCH & SWITCHING ENGINE ====================
 async function createJellyfishSearch(req, res) {
-    const { postcode, address, fuelType = 'both', currentSupplier, paymentMethod = 'monthly-direct-debit', usageType = 'estimate', propertySize = 'medium', annualElecKwh, annualGasKwh, customerType = 'residential', isBusiness = false, businessName, businessType, companyNumber, vatNumber, sector, contractEndDate, meterType } = req.body;
+    const { postcode, address, fuelType = 'both', currentSupplier, elecSupplier, gasSupplier, sameSupplier, paymentMethod = 'monthly-direct-debit', usageType = 'estimate', propertySize = 'medium', annualElecKwh, annualGasKwh, customerType = 'residential', customerEmail, isBusiness = false, businessName, businessType, companyNumber, vatNumber, sector, contractEndDate, signatoryName, signatoryRole, meterType } = req.body;
     try {
         if (!postcode) {
             return res.status(400).json({ error: 'Postcode is required' });
@@ -1051,25 +1131,35 @@ async function createJellyfishSearch(req, res) {
             searchId = searchId || `search_${Date.now()}`;
         }
         deals.sort((a, b) => b.savingAnnual - a.savingAnnual);
-        const inputData = {
+        const resolvedEmail = (typeof customerEmail === 'string' && customerEmail.trim())
+            ? customerEmail.trim()
+            : (req.user?.email || null);
+        const inputData = buildEnergyInputData({
             postcode,
             address,
-            fuelType,
-            customerType: isCommercial ? 'business' : 'residential',
+            customerType,
             isBusiness: isCommercial,
-            businessName: businessName || null,
-            businessType: businessType || null,
-            companyNumber: companyNumber || null,
-            vatNumber: vatNumber || null,
-            sector: sector || null,
-            contractEndDate: contractEndDate || null,
+            customerEmail: resolvedEmail,
+            fuelType,
             currentSupplier,
+            elecSupplier,
+            gasSupplier,
+            sameSupplier,
             paymentMethod,
+            usageType,
             propertySize,
             elecUsage,
             gasUsage,
+            businessName,
+            businessType,
+            companyNumber,
+            vatNumber,
+            sector,
+            contractEndDate,
+            signatoryName,
+            signatoryRole,
             jellyfishSearchId: searchId
-        };
+        });
         const results = {
             currentPlan: {
                 costMonthly: parseFloat(currentMonthlyCost.toFixed(2)),
@@ -1080,15 +1170,10 @@ async function createJellyfishSearch(req, res) {
             isLiveJellyfish,
             isBusiness: isCommercial
         };
-        const comparisonId = `comp_${Date.now()}`;
-        // Asynchronously save comparison to PostgreSQL so responses are instant (<50ms)
-        models_1.Comparison.create({
+        const comparisonId = await persistEnergyComparison({
             userId: req.user ? req.user.id : null,
-            type: 'energy',
             inputData,
             results
-        }).catch(dbErr => {
-            console.warn('Comparison DB background save notice:', dbErr.message);
         });
         return res.json({
             searchId,
@@ -2402,4 +2487,143 @@ async function handleJellyfishClientRatingsReport(_req, res) {
     }
 }
 router.get('/jellyfish/reports/client-ratings', handleJellyfishClientRatingsReport);
+// ==================== ADMIN LEADS & SUBMISSIONS ====================
+function hasValidAdminKey(req) {
+    const configuredKey = process.env.ADMIN_KEY?.trim();
+    if (!configuredKey)
+        return false;
+    const headerKey = req.headers['x-admin-key'];
+    const provided = Array.isArray(headerKey) ? headerKey[0] : headerKey;
+    return typeof provided === 'string' && provided.trim() === configuredKey;
+}
+function formatComparisonLead(record) {
+    const input = (record.inputData || {});
+    const results = (record.results || {});
+    const user = record.user || null;
+    const savedDeals = Array.isArray(record.savedDeals) ? record.savedDeals : [];
+    const deals = Array.isArray(results.deals) ? results.deals : [];
+    const topDeal = deals.length > 0 ? deals[0] : null;
+    const isCommercial = Boolean(input.isBusiness || input.customerType === 'business' || results.isBusiness);
+    const fullName = user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() : '';
+    return {
+        id: record.id,
+        createdAt: record.createdAt,
+        customerType: isCommercial ? 'business' : 'residential',
+        isBusiness: isCommercial,
+        email: input.customerEmail || user?.email || null,
+        userName: fullName || input.signatoryName || null,
+        phone: user?.phone || null,
+        userId: record.userId ?? null,
+        postcode: input.postcode || null,
+        address: input.address || null,
+        fuelType: input.fuelType || 'both',
+        currentSupplier: input.currentSupplier || null,
+        elecSupplier: input.elecSupplier || input.currentSupplier || null,
+        gasSupplier: input.gasSupplier || input.currentSupplier || null,
+        sameSupplier: input.sameSupplier ?? null,
+        paymentMethod: input.paymentMethod || null,
+        usageType: input.usageType || null,
+        propertySize: input.propertySize || null,
+        elecUsage: input.elecUsage ?? null,
+        gasUsage: input.gasUsage ?? null,
+        businessName: input.businessName || null,
+        businessType: input.businessType || null,
+        companyNumber: input.companyNumber || null,
+        vatNumber: input.vatNumber || null,
+        sector: input.sector || null,
+        contractEndDate: input.contractEndDate || null,
+        signatoryName: input.signatoryName || null,
+        signatoryRole: input.signatoryRole || null,
+        baselineMonthly: results.currentPlan?.costMonthly ?? null,
+        baselineAnnual: results.currentPlan?.costAnnual ?? null,
+        dealsCount: deals.length,
+        topDeal: topDeal
+            ? {
+                supplierName: topDeal.supplierName,
+                planName: topDeal.planName,
+                costMonthly: topDeal.costMonthly,
+                costAnnual: topDeal.costAnnual,
+                savingAnnual: topDeal.savingAnnual
+            }
+            : null,
+        savedDeals: savedDeals.map((d) => ({
+            id: d.id,
+            supplierName: d.supplierName,
+            planName: d.planName,
+            costMonthly: d.costMonthly,
+            costAnnual: d.costAnnual,
+            savingAnnual: d.savingAnnual,
+            status: d.status,
+            createdAt: d.createdAt
+        })),
+        inputData: input
+    };
+}
+async function verifyAdminAccess(req, res) {
+    const providedKey = typeof req.body?.adminKey === 'string' ? req.body.adminKey.trim() : '';
+    const configuredKey = process.env.ADMIN_KEY?.trim();
+    if (configuredKey && providedKey && providedKey === configuredKey) {
+        return res.json({ authorized: true, mode: 'admin_key' });
+    }
+    if (hasValidAdminKey(req)) {
+        return res.json({ authorized: true, mode: 'admin_key' });
+    }
+    if (req.user) {
+        return res.json({ authorized: true, mode: 'user_session', email: req.user.email });
+    }
+    return res.status(401).json({
+        authorized: false,
+        adminKeyConfigured: Boolean(configuredKey),
+        error: 'Invalid admin key or missing signed-in session.'
+    });
+}
+router.post('/admin/verify', optionalAuth, verifyAdminAccess);
+async function getAdminLeads(req, res) {
+    const configuredKey = process.env.ADMIN_KEY?.trim();
+    if (!hasValidAdminKey(req) && !req.user) {
+        return res.status(401).json({
+            error: 'Admin authentication required. Sign in or provide a valid Admin Key.',
+            adminKeyConfigured: Boolean(configuredKey)
+        });
+    }
+    let dbRows = [];
+    let source = 'database';
+    try {
+        dbRows = await models_1.Comparison.findAll({
+            where: { type: 'energy' },
+            include: [
+                { model: models_1.User, as: 'user', attributes: ['id', 'email', 'firstName', 'lastName', 'phone'] },
+                { model: models_1.SavedDeal, as: 'savedDeals', attributes: ['id', 'supplierName', 'planName', 'costMonthly', 'costAnnual', 'savingAnnual', 'status', 'createdAt'] }
+            ],
+            order: [['createdAt', 'DESC']],
+            limit: 200
+        });
+    }
+    catch (dbErr) {
+        console.warn('Admin leads DB query fallback:', dbErr?.message || dbErr);
+        source = 'memory_fallback';
+    }
+    const formattedDb = dbRows.map((row) => formatComparisonLead(row.toJSON ? row.toJSON() : row));
+    const dbIds = new Set(formattedDb.map((item) => String(item.id)));
+    const formattedFallback = recentComparisonLeads
+        .filter((item) => !dbIds.has(String(item.id)))
+        .map((item) => formatComparisonLead(item));
+    if (formattedFallback.length > 0 && formattedDb.length > 0) {
+        source = 'hybrid';
+    }
+    else if (formattedFallback.length > 0 && formattedDb.length === 0) {
+        source = 'memory_fallback';
+    }
+    const leads = [...formattedFallback, ...formattedDb].sort((a, b) => {
+        const tA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+        const tB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+        return tB - tA;
+    });
+    return res.json({
+        source,
+        total: leads.length,
+        leads
+    });
+}
+router.get('/admin/leads', optionalAuth, getAdminLeads);
 exports.default = router;

@@ -1,0 +1,726 @@
+'use client';
+
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import {
+  Mail,
+  MapPin,
+  Zap,
+  Flame,
+  Building,
+  Home,
+  CreditCard,
+  Search,
+  RefreshCw,
+  ShieldCheck,
+  KeyRound,
+  LogIn,
+  ChevronDown,
+  ChevronUp,
+  CheckCircle2,
+  Clock,
+  Sparkles,
+} from 'lucide-react';
+
+import { API_BASE, parseJsonResponse } from '@/lib/api';
+import { getAuthToken, getStoredUser } from '@/lib/auth';
+
+interface SavedDealSummary {
+  id: number | string;
+  supplierName: string;
+  planName: string;
+  costMonthly: number | string;
+  costAnnual: number | string;
+  savingAnnual: number | string;
+  status: string;
+  createdAt?: string;
+}
+
+interface AdminLead {
+  id: number | string;
+  createdAt?: string;
+  customerType: 'residential' | 'business';
+  isBusiness: boolean;
+  email: string | null;
+  userName: string | null;
+  phone: string | null;
+  userId: number | null;
+  postcode: string | null;
+  address: string | null;
+  fuelType: string;
+  currentSupplier: string | null;
+  elecSupplier: string | null;
+  gasSupplier: string | null;
+  sameSupplier: boolean | null;
+  paymentMethod: string | null;
+  usageType: string | null;
+  propertySize: string | null;
+  elecUsage: number | null;
+  gasUsage: number | null;
+  businessName: string | null;
+  businessType: string | null;
+  companyNumber: string | null;
+  vatNumber: string | null;
+  sector: string | null;
+  contractEndDate: string | null;
+  signatoryName: string | null;
+  signatoryRole: string | null;
+  baselineMonthly: number | null;
+  baselineAnnual: number | null;
+  dealsCount: number;
+  topDeal: {
+    supplierName: string;
+    planName: string;
+    costMonthly: number;
+    costAnnual: number;
+    savingAnnual: number;
+  } | null;
+  savedDeals: SavedDealSummary[];
+  inputData?: Record<string, any>;
+}
+
+const ADMIN_KEY_STORAGE = 'nexgen_admin_key';
+
+function formatFuelLabel(fuel?: string | null) {
+  if (fuel === 'electricity') return 'Electricity Only';
+  if (fuel === 'gas') return 'Gas Only';
+  return 'Dual Fuel (Elec & Gas)';
+}
+
+function formatPaymentLabel(pm?: string | null) {
+  if (!pm) return '—';
+  if (pm === 'monthly-direct-debit') return 'Monthly Direct Debit';
+  if (pm === 'pay-on-receipt') return 'Pay on Receipt';
+  if (pm === 'prepayment') return 'Prepayment Meter';
+  return pm.replace(/-/g, ' ');
+}
+
+function formatPropertyLabel(size?: string | null, isBusiness?: boolean) {
+  if (!size) return '—';
+  if (isBusiness) {
+    if (size === 'small' || size === 'micro') return 'Micro / Small Business';
+    if (size === 'large') return 'Large Commercial';
+    return 'Medium SME';
+  }
+  if (size === 'small') return '1 - 2 Bedrooms';
+  if (size === 'large') return '4+ Bedrooms';
+  return '3 Bedrooms (Medium)';
+}
+
+function formatDateTime(iso?: string) {
+  if (!iso) return 'Just now';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+export default function AdminLeadsPage() {
+  const [leads, setLeads] = useState<AdminLead[]>([]);
+  const [source, setSource] = useState<string>('');
+  const [loading, setLoading] = useState(true);
+  const [authRequired, setAuthRequired] = useState(false);
+  const [adminKeyConfigured, setAdminKeyConfigured] = useState(false);
+  const [adminKeyInput, setAdminKeyInput] = useState('');
+  const [authError, setAuthError] = useState('');
+  const [fetchError, setFetchError] = useState('');
+  const [signedInEmail, setSignedInEmail] = useState<string | null>(null);
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [typeFilter, setTypeFilter] = useState<'all' | 'residential' | 'business' | 'with_email'>('all');
+  const [expandedId, setExpandedId] = useState<string | number | null>(null);
+
+  const fetchLeads = useCallback(async (overrideAdminKey?: string) => {
+    setLoading(true);
+    setFetchError('');
+    setAuthError('');
+
+    const token = getAuthToken();
+    const storedKey =
+      overrideAdminKey ??
+      (typeof window !== 'undefined' ? sessionStorage.getItem(ADMIN_KEY_STORAGE) || '' : '');
+
+    const headers: Record<string, string> = {};
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    if (storedKey) headers['x-admin-key'] = storedKey;
+
+    try {
+      const response = await fetch(`${API_BASE}/admin/leads`, {
+        headers,
+        cache: 'no-store',
+      });
+      const data = await parseJsonResponse<any>(response);
+
+      if (response.status === 401) {
+        setAuthRequired(true);
+        setAdminKeyConfigured(Boolean(data?.adminKeyConfigured));
+        setLeads([]);
+        return;
+      }
+
+      if (!response.ok) {
+        throw new Error(data?.error || 'Failed to load admin submissions');
+      }
+
+      setAuthRequired(false);
+      setLeads(Array.isArray(data?.leads) ? data.leads : []);
+      setSource(data?.source || 'database');
+    } catch (err: any) {
+      setFetchError(err?.message || 'Unable to connect to admin API.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const user = getStoredUser() as { email?: string } | null;
+    setSignedInEmail(typeof user?.email === 'string' ? user.email : null);
+    fetchLeads();
+  }, [fetchLeads]);
+
+  const handleVerifyAdminKey = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = adminKeyInput.trim();
+    if (!trimmed) {
+      setAuthError('Please enter your Admin Key.');
+      return;
+    }
+    setAuthError('');
+    try {
+      const res = await fetch(`${API_BASE}/admin/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ adminKey: trimmed }),
+      });
+      const data = await parseJsonResponse<any>(res);
+      if (!res.ok || !data?.authorized) {
+        setAuthError(data?.error || 'Invalid Admin Key.');
+        return;
+      }
+      if (typeof window !== 'undefined') {
+        sessionStorage.setItem(ADMIN_KEY_STORAGE, trimmed);
+      }
+      await fetchLeads(trimmed);
+    } catch (err: any) {
+      setAuthError(err?.message || 'Verification failed.');
+    }
+  };
+
+  const filteredLeads = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return leads.filter((lead) => {
+      if (typeFilter === 'residential' && lead.isBusiness) return false;
+      if (typeFilter === 'business' && !lead.isBusiness) return false;
+      if (typeFilter === 'with_email' && !lead.email) return false;
+
+      if (!q) return true;
+      const haystack = [
+        lead.email,
+        lead.userName,
+        lead.postcode,
+        lead.address,
+        lead.currentSupplier,
+        lead.elecSupplier,
+        lead.gasSupplier,
+        lead.businessName,
+        lead.paymentMethod,
+        lead.propertySize,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+
+      return haystack.includes(q);
+    });
+  }, [leads, searchQuery, typeFilter]);
+
+  const stats = useMemo(() => {
+    const total = leads.length;
+    const home = leads.filter((l) => !l.isBusiness).length;
+    const business = leads.filter((l) => l.isBusiness).length;
+    const withEmail = leads.filter((l) => Boolean(l.email)).length;
+    return { total, home, business, withEmail };
+  }, [leads]);
+
+  return (
+    <div style={{ minHeight: '100vh', background: '#f8fafc', paddingBottom: '64px' }}>
+      {/* Top Banner */}
+      <div
+        style={{
+          background: 'linear-gradient(135deg, #001f44 0%, #0a346e 100%)',
+          color: '#ffffff',
+          padding: '36px 20px',
+          borderBottom: '1px solid rgba(255,255,255,0.1)',
+        }}
+      >
+        <div style={{ maxWidth: '1240px', margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
+          <div>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', background: 'rgba(0, 176, 80, 0.2)', border: '1px solid rgba(0, 176, 80, 0.45)', color: '#86efac', fontSize: '0.8rem', fontWeight: 700, padding: '4px 12px', borderRadius: '999px', marginBottom: '10px' }}>
+              <ShieldCheck size={14} /> ADMIN PORTAL
+            </div>
+            <h1 style={{ fontSize: '1.9rem', fontWeight: 800, margin: 0, letterSpacing: '-0.02em' }}>
+              Customer Leads &amp; Energy Selections
+            </h1>
+            <p style={{ color: '#cbd5e1', marginTop: '6px', marginBottom: 0, fontSize: '0.95rem' }}>
+              Every home &amp; business comparison quote with captured email and full journey selections.
+            </p>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            {signedInEmail && (
+              <span style={{ fontSize: '0.85rem', color: '#e2e8f0', background: 'rgba(255,255,255,0.1)', padding: '8px 12px', borderRadius: '10px' }}>
+                Signed in: <strong>{signedInEmail}</strong>
+              </span>
+            )}
+            <button
+              onClick={() => fetchLeads()}
+              disabled={loading}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                background: '#00b050',
+                color: '#ffffff',
+                border: 'none',
+                borderRadius: '10px',
+                padding: '10px 16px',
+                fontWeight: 700,
+                cursor: 'pointer',
+                fontSize: '0.9rem',
+              }}
+            >
+              <RefreshCw size={16} /> {loading ? 'Refreshing...' : 'Refresh'}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div style={{ maxWidth: '1240px', margin: '0 auto', padding: '28px 20px' }}>
+        {authRequired ? (
+          <div
+            style={{
+              maxWidth: '520px',
+              margin: '40px auto',
+              background: '#ffffff',
+              borderRadius: '18px',
+              border: '1px solid #e2e8f0',
+              padding: '32px',
+              boxShadow: '0 10px 30px rgba(15, 23, 42, 0.06)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
+              <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#ecfdf5', color: '#00b050', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <KeyRound size={22} />
+              </div>
+              <div>
+                <h2 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800, color: '#0f172a' }}>
+                  Admin Sign-In Required
+                </h2>
+                <p style={{ margin: 0, fontSize: '0.85rem', color: '#64748b' }}>
+                  Sign in with your account to view captured customer emails &amp; selections.
+                </p>
+              </div>
+            </div>
+
+            <div style={{ marginTop: '20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <Link
+                href="/login?redirect=/admin"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '8px',
+                  background: '#001f44',
+                  color: '#ffffff',
+                  textDecoration: 'none',
+                  padding: '12px 18px',
+                  borderRadius: '10px',
+                  fontWeight: 700,
+                  fontSize: '0.95rem',
+                }}
+              >
+                <LogIn size={18} /> Sign In with Account
+              </Link>
+            </div>
+
+            {adminKeyConfigured && (
+              <form onSubmit={handleVerifyAdminKey} style={{ marginTop: '24px', paddingTop: '20px', borderTop: '1px solid #e2e8f0' }}>
+                <label htmlFor="admin-key-input" style={{ display: 'block', fontSize: '0.85rem', fontWeight: 700, color: '#334155', marginBottom: '8px' }}>
+                  Or unlock with Admin Key
+                </label>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <input
+                    id="admin-key-input"
+                    type="password"
+                    value={adminKeyInput}
+                    onChange={(e) => setAdminKeyInput(e.target.value)}
+                    placeholder="Enter ADMIN_KEY"
+                    style={{
+                      flex: 1,
+                      padding: '10px 12px',
+                      borderRadius: '10px',
+                      border: '1px solid #cbd5e1',
+                      fontSize: '0.9rem',
+                    }}
+                  />
+                  <button
+                    type="submit"
+                    style={{
+                      background: '#00b050',
+                      color: '#ffffff',
+                      border: 'none',
+                      borderRadius: '10px',
+                      padding: '10px 16px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Unlock
+                  </button>
+                </div>
+                {authError && (
+                  <p style={{ margin: '8px 0 0', fontSize: '0.85rem', color: '#dc2626', fontWeight: 600 }}>
+                    {authError}
+                  </p>
+                )}
+              </form>
+            )}
+          </div>
+        ) : (
+          <>
+            {/* Summary Cards */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '16px', marginBottom: '24px' }}>
+              {[
+                { label: 'Total Comparisons', value: stats.total, color: '#001f44' },
+                { label: 'Emails Captured', value: stats.withEmail, color: '#00b050' },
+                { label: 'Home Energy Leads', value: stats.home, color: '#0284c7' },
+                { label: 'Business Energy Leads', value: stats.business, color: '#7c3aed' },
+              ].map((card) => (
+                <div
+                  key={card.label}
+                  style={{
+                    background: '#ffffff',
+                    borderRadius: '14px',
+                    border: '1px solid #e2e8f0',
+                    padding: '18px 20px',
+                  }}
+                >
+                  <div style={{ fontSize: '0.82rem', fontWeight: 600, color: '#64748b' }}>{card.label}</div>
+                  <div style={{ fontSize: '1.8rem', fontWeight: 800, color: card.color, marginTop: '4px' }}>{card.value}</div>
+                </div>
+              ))}
+            </div>
+
+            {/* Search & Filter Controls */}
+            <div
+              style={{
+                background: '#ffffff',
+                borderRadius: '14px',
+                border: '1px solid #e2e8f0',
+                padding: '16px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '12px',
+                marginBottom: '20px',
+              }}
+            >
+              <div style={{ position: 'relative', flex: '1 1 280px', maxWidth: '460px' }}>
+                <Search size={17} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search by email, postcode, address, or supplier..."
+                  style={{
+                    width: '100%',
+                    padding: '10px 14px 10px 38px',
+                    borderRadius: '10px',
+                    border: '1px solid #cbd5e1',
+                    fontSize: '0.9rem',
+                  }}
+                />
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                {[
+                  { key: 'all', label: 'All' },
+                  { key: 'with_email', label: 'With Email' },
+                  { key: 'residential', label: 'Home Energy' },
+                  { key: 'business', label: 'Business Energy' },
+                ].map((tab) => {
+                  const active = typeFilter === tab.key;
+                  return (
+                    <button
+                      key={tab.key}
+                      onClick={() => setTypeFilter(tab.key as any)}
+                      style={{
+                        padding: '8px 14px',
+                        borderRadius: '999px',
+                        border: active ? '1px solid #001f44' : '1px solid #cbd5e1',
+                        background: active ? '#001f44' : '#ffffff',
+                        color: active ? '#ffffff' : '#334155',
+                        fontWeight: 700,
+                        fontSize: '0.84rem',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+                {source && (
+                  <span style={{ fontSize: '0.78rem', color: '#64748b', marginLeft: '6px' }}>
+                    Source: {source}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {fetchError && (
+              <div style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', padding: '14px 18px', borderRadius: '12px', marginBottom: '18px', fontWeight: 600 }}>
+                {fetchError}
+              </div>
+            )}
+
+            {/* Leads List */}
+            {loading ? (
+              <div style={{ background: '#ffffff', borderRadius: '14px', border: '1px solid #e2e8f0', padding: '48px', textAlign: 'center', color: '#64748b', fontWeight: 600 }}>
+                Loading customer submissions...
+              </div>
+            ) : filteredLeads.length === 0 ? (
+              <div style={{ background: '#ffffff', borderRadius: '14px', border: '1px solid #e2e8f0', padding: '48px', textAlign: 'center', color: '#64748b' }}>
+                No matching comparison submissions found yet.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                {filteredLeads.map((lead) => {
+                  const isExpanded = expandedId === lead.id;
+                  return (
+                    <div
+                      key={String(lead.id)}
+                      style={{
+                        background: '#ffffff',
+                        borderRadius: '16px',
+                        border: '1px solid #e2e8f0',
+                        padding: '20px',
+                        boxShadow: '0 2px 8px rgba(15, 23, 42, 0.03)',
+                      }}
+                    >
+                      {/* Top Header Row: Email + Badges + Timestamp */}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px', paddingBottom: '14px', borderBottom: '1px solid #f1f5f9' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '7px',
+                              background: lead.email ? '#ecfdf5' : '#f1f5f9',
+                              color: lead.email ? '#065f46' : '#475569',
+                              border: `1px solid ${lead.email ? '#a7f3d0' : '#cbd5e1'}`,
+                              padding: '6px 12px',
+                              borderRadius: '10px',
+                              fontWeight: 700,
+                              fontSize: '0.92rem',
+                            }}
+                          >
+                            <Mail size={15} />
+                            {lead.email || 'No email captured'}
+                          </span>
+
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                              background: lead.isBusiness ? '#f3e8ff' : '#e0f2fe',
+                              color: lead.isBusiness ? '#6b21a8' : '#075985',
+                              padding: '5px 11px',
+                              borderRadius: '999px',
+                              fontWeight: 700,
+                              fontSize: '0.8rem',
+                            }}
+                          >
+                            {lead.isBusiness ? <Building size={14} /> : <Home size={14} />}
+                            {lead.isBusiness ? 'Business' : 'Home Energy'}
+                          </span>
+
+                          {lead.userName && (
+                            <span style={{ fontSize: '0.86rem', color: '#334155', fontWeight: 600 }}>
+                              {lead.userName}
+                            </span>
+                          )}
+                        </div>
+
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', color: '#64748b', fontSize: '0.82rem' }}>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                            <Clock size={14} /> {formatDateTime(lead.createdAt)}
+                          </span>
+                          <span style={{ color: '#94a3b8' }}>#{lead.id}</span>
+                        </div>
+                      </div>
+
+                      {/* Selection Grid */}
+                      <div
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                          gap: '14px',
+                          marginTop: '16px',
+                        }}
+                      >
+                        {/* Location */}
+                        <div style={{ background: '#f8fafc', borderRadius: '10px', padding: '12px 14px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+                            <MapPin size={13} /> Postcode &amp; Address
+                          </div>
+                          <div style={{ marginTop: '4px', fontWeight: 700, color: '#0f172a', fontSize: '0.94rem' }}>
+                            {lead.postcode || '—'}
+                          </div>
+                          <div style={{ fontSize: '0.83rem', color: '#475569', marginTop: '2px' }}>
+                            {lead.address || 'No street selected'}
+                          </div>
+                        </div>
+
+                        {/* Fuel & Suppliers */}
+                        <div style={{ background: '#f8fafc', borderRadius: '10px', padding: '12px 14px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+                            <Zap size={13} /> Fuel &amp; Supplier
+                          </div>
+                          <div style={{ marginTop: '4px', fontWeight: 700, color: '#0f172a', fontSize: '0.92rem' }}>
+                            {formatFuelLabel(lead.fuelType)}
+                          </div>
+                          <div style={{ fontSize: '0.83rem', color: '#475569', marginTop: '2px' }}>
+                            {lead.fuelType === 'gas' ? (
+                              <>Gas: <strong>{lead.gasSupplier || lead.currentSupplier || '—'}</strong></>
+                            ) : lead.fuelType === 'electricity' ? (
+                              <>Elec: <strong>{lead.elecSupplier || lead.currentSupplier || '—'}</strong></>
+                            ) : (
+                              <>
+                                Elec: <strong>{lead.elecSupplier || lead.currentSupplier || '—'}</strong>
+                                {lead.gasSupplier && lead.gasSupplier !== lead.elecSupplier && (
+                                  <> &middot; Gas: <strong>{lead.gasSupplier}</strong></>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Payment & Usage */}
+                        <div style={{ background: '#f8fafc', borderRadius: '10px', padding: '12px 14px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+                            <CreditCard size={13} /> Payment &amp; Usage
+                          </div>
+                          <div style={{ marginTop: '4px', fontWeight: 700, color: '#0f172a', fontSize: '0.92rem' }}>
+                            {formatPaymentLabel(lead.paymentMethod)}
+                          </div>
+                          <div style={{ fontSize: '0.83rem', color: '#475569', marginTop: '2px' }}>
+                            {formatPropertyLabel(lead.propertySize, lead.isBusiness)} ({lead.usageType || 'estimate'})
+                          </div>
+                          <div style={{ fontSize: '0.8rem', color: '#64748b', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <span><Zap size={12} style={{ display: 'inline' }} /> {lead.elecUsage ? `${Number(lead.elecUsage).toLocaleString()} kWh` : '—'}</span>
+                            <span><Flame size={12} style={{ display: 'inline' }} /> {lead.gasUsage ? `${Number(lead.gasUsage).toLocaleString()} kWh` : '—'}</span>
+                          </div>
+                        </div>
+
+                        {/* Top Quoted Tariff / Baseline */}
+                        <div style={{ background: '#f8fafc', borderRadius: '10px', padding: '12px 14px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+                            <Sparkles size={13} /> Quote Summary ({lead.dealsCount} tariffs)
+                          </div>
+                          {lead.topDeal ? (
+                            <>
+                              <div style={{ marginTop: '4px', fontWeight: 700, color: '#0f172a', fontSize: '0.92rem' }}>
+                                {lead.topDeal.supplierName} &mdash; {lead.topDeal.planName}
+                              </div>
+                              <div style={{ fontSize: '0.83rem', color: '#00b050', fontWeight: 700, marginTop: '2px' }}>
+                                £{Number(lead.topDeal.costMonthly).toFixed(2)}/mo &middot; Save £{Number(lead.topDeal.savingAnnual).toFixed(0)}/yr
+                              </div>
+                            </>
+                          ) : (
+                            <div style={{ marginTop: '4px', fontSize: '0.85rem', color: '#64748b' }}>
+                              Baseline: {lead.baselineMonthly ? `£${lead.baselineMonthly}/mo` : '—'}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Business Metadata if Business */}
+                      {lead.isBusiness && (lead.businessName || lead.companyNumber || lead.sector) && (
+                        <div style={{ marginTop: '12px', padding: '10px 14px', background: '#faf5ff', border: '1px solid #e9d5ff', borderRadius: '10px', fontSize: '0.84rem', color: '#581c87', display: 'flex', flexWrap: 'wrap', gap: '16px' }}>
+                          {lead.businessName && <span>Business: <strong>{lead.businessName}</strong></span>}
+                          {lead.businessType && <span>Type: <strong>{lead.businessType}</strong></span>}
+                          {lead.companyNumber && <span>Co. Reg: <strong>{lead.companyNumber}</strong></span>}
+                          {lead.sector && <span>Sector: <strong>{lead.sector}</strong></span>}
+                          {lead.contractEndDate && <span>Renewal: <strong>{lead.contractEndDate}</strong></span>}
+                        </div>
+                      )}
+
+                      {/* Saved / Switching Deals */}
+                      {lead.savedDeals && lead.savedDeals.length > 0 && (
+                        <div style={{ marginTop: '12px', padding: '10px 14px', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '10px' }}>
+                          <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#166534', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <CheckCircle2 size={14} /> Customer Selected / Switching Deal
+                          </div>
+                          {lead.savedDeals.map((deal) => (
+                            <div key={String(deal.id)} style={{ fontSize: '0.85rem', color: '#14532d' }}>
+                              <strong>{deal.supplierName}</strong> ({deal.planName}) &mdash; £{Number(deal.costMonthly).toFixed(2)}/mo &middot; Status: <strong>{deal.status}</strong>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Expand raw selections toggle */}
+                      <div style={{ marginTop: '12px', display: 'flex', justifyContent: 'flex-end' }}>
+                        <button
+                          onClick={() => setExpandedId(isExpanded ? null : lead.id)}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '5px',
+                            background: 'transparent',
+                            border: 'none',
+                            color: '#475569',
+                            fontSize: '0.82rem',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            padding: '4px 6px',
+                          }}
+                        >
+                          {isExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                          {isExpanded ? 'Hide Raw Payload' : 'View Full Selection Payload'}
+                        </button>
+                      </div>
+
+                      {isExpanded && (
+                        <pre
+                          style={{
+                            marginTop: '8px',
+                            background: '#0f172a',
+                            color: '#e2e8f0',
+                            padding: '14px',
+                            borderRadius: '10px',
+                            fontSize: '0.78rem',
+                            overflowX: 'auto',
+                          }}
+                        >
+                          {JSON.stringify(lead.inputData || lead, null, 2)}
+                        </pre>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
