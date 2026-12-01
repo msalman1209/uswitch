@@ -1041,7 +1041,14 @@ export async function createJellyfishSearch(req: AuthRequest, res: Response) {
       apiErrorNotice = 'Jellyfish API configuration (JELLYFISH_BASE_URL) is missing.';
     }
 
-    deals.sort((a, b) => a.costAnnual - b.costAnnual);
+    deals.sort((a, b) => {
+      const termDiff = (Number(b.contractLength) || 0) - (Number(a.contractLength) || 0);
+      if (termDiff !== 0) return termDiff;
+      const fuelRank = (f?: string) => (f === 'gas' ? 0 : f === 'electricity' ? 1 : 2);
+      const fuelDiff = fuelRank(a.fuel) - fuelRank(b.fuel);
+      if (fuelDiff !== 0) return fuelDiff;
+      return a.costAnnual - b.costAnnual;
+    });
 
     const availableTerms = Array.from(
       new Set(deals.map((d) => Number(d.contractLength)).filter((n) => !Number.isNaN(n) && n > 0))

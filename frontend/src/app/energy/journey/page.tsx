@@ -107,7 +107,7 @@ function EnergyJourney() {
   const [filterGreenOnly, setFilterGreenOnly] = useState(false);
   const [filterNoExitFees, setFilterNoExitFees] = useState(false);
   const [filterFixedOnly, setFilterFixedOnly] = useState(false);
-  const [sortOption, setSortOption] = useState<'savings' | 'cost' | 'term_desc' | 'term_asc'>('savings');
+  const [sortOption, setSortOption] = useState<'term_desc' | 'term_asc' | 'savings' | 'cost'>('term_desc');
   const [expandedTariffId, setExpandedTariffId] = useState<string | number | null>(null);
 
   // Switch Modal State
@@ -1470,10 +1470,10 @@ function EnergyJourney() {
                     value={sortOption}
                     onChange={(e) => setSortOption(e.target.value as any)}
                   >
+                    <option value="term_desc">Duration (36M → 3M · Gas then Elec)</option>
+                    <option value="term_asc">Duration (3M → 36M · Gas then Elec)</option>
                     <option value="savings">Highest Annual Savings</option>
                     <option value="cost">Lowest Monthly Cost</option>
-                    <option value="term_desc">Longest Term (36M First)</option>
-                    <option value="term_asc">Shortest Term (3M First)</option>
                   </select>
                 </div>
 
@@ -1626,16 +1626,67 @@ function EnergyJourney() {
                     return true;
                   })
                   .sort((a: any, b: any) => {
+                    const fuelRank = (f?: string) => (f === 'gas' ? 0 : f === 'electricity' ? 1 : 2);
                     if (sortOption === 'cost') return a.costMonthly - b.costMonthly;
-                    if (sortOption === 'term_desc') return (Number(b.contractLength) || 0) - (Number(a.contractLength) || 0) || a.costMonthly - b.costMonthly;
-                    if (sortOption === 'term_asc') return (Number(a.contractLength) || 0) - (Number(b.contractLength) || 0) || a.costMonthly - b.costMonthly;
-                    return b.savingAnnual - a.savingAnnual;
+                    if (sortOption === 'savings') return b.savingAnnual - a.savingAnnual;
+                    const termDiff = sortOption === 'term_asc'
+                      ? (Number(a.contractLength) || 0) - (Number(b.contractLength) || 0)
+                      : (Number(b.contractLength) || 0) - (Number(a.contractLength) || 0);
+                    if (termDiff !== 0) return termDiff;
+                    const fuelDiff = fuelRank(a.fuel) - fuelRank(b.fuel);
+                    if (fuelDiff !== 0) return fuelDiff;
+                    return a.costMonthly - b.costMonthly;
                   })
-                  .map((deal: any, index: number) => {
+                  .map((deal: any, index: number, sortedDeals: any[]) => {
                     const isExpanded = expandedTariffId === deal.id;
+                    const isDurationGrouped = sortOption === 'term_desc' || sortOption === 'term_asc';
+                    const prevDeal = index > 0 ? sortedDeals[index - 1] : null;
+                    const isNewTermGroup = isDurationGrouped && (!prevDeal || Number(prevDeal.contractLength) !== Number(deal.contractLength));
+                    const isNewFuelInTerm = isDurationGrouped && (!prevDeal || Number(prevDeal.contractLength) !== Number(deal.contractLength) || prevDeal.fuel !== deal.fuel);
 
                     return (
-                      <div key={index} className="deal-card">
+                      <React.Fragment key={`${deal.id}-${index}`}>
+                        {isNewTermGroup && deal.contractLength && (
+                          <div style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            background: 'linear-gradient(90deg, #001f44 0%, #0f3a70 100%)',
+                            color: '#ffffff',
+                            padding: '10px 18px',
+                            borderRadius: '12px',
+                            marginTop: index === 0 ? '0' : '12px',
+                            marginBottom: '6px',
+                            fontWeight: 800,
+                            fontSize: '0.95rem'
+                          }}>
+                            <span>{deal.contractLength} Months Fixed Packages</span>
+                            <span style={{ fontSize: '0.78rem', fontWeight: 600, color: '#cbd5e1' }}>
+                              {sortedDeals.filter((d) => Number(d.contractLength) === Number(deal.contractLength)).length} tariffs
+                            </span>
+                          </div>
+                        )}
+                        {isNewFuelInTerm && deal.fuel && (
+                          <div style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            fontSize: '0.78rem',
+                            fontWeight: 800,
+                            color: deal.fuel === 'gas' ? '#9a3412' : '#075985',
+                            background: deal.fuel === 'gas' ? '#ffedd5' : '#e0f2fe',
+                            border: `1px solid ${deal.fuel === 'gas' ? '#fdba74' : '#7dd3fc'}`,
+                            padding: '4px 12px',
+                            borderRadius: '999px',
+                            marginTop: '4px',
+                            marginBottom: '4px',
+                            alignSelf: 'flex-start'
+                          }}>
+                            {deal.fuel === 'gas' ? <Flame size={13} /> : <Zap size={13} />}
+                            {deal.contractLength ? `${deal.contractLength}M ` : ''}{deal.fuel === 'gas' ? 'Gas Packages' : 'Electricity Packages'}
+                          </div>
+                        )}
+                      <div className="deal-card">
                         {index === 0 ? (
                           <span className="deal-badge cheapest">★ Top Pick • Maximum Savings</span>
                         ) : customerType === 'business' ? (
@@ -1777,6 +1828,7 @@ function EnergyJourney() {
                         )}
 
                       </div>
+                      </React.Fragment>
                     );
                   })}
               </section>

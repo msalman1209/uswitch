@@ -15,7 +15,7 @@ export default function HomePage() {
   const [postcode, setPostcode] = useState('');
   const [selectedAddress, setSelectedAddress] = useState('');
   const [postcodeError, setPostcodeError] = useState('');
-  const [customerType, setCustomerType] = useState<'residential' | 'business'>('residential');
+  const [customerType, setCustomerType] = useState<'residential' | 'business'>('business');
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   const handlePostcodeSubmit = (e: React.FormEvent) => {
@@ -152,22 +152,22 @@ export default function HomePage() {
                 </button>
               </div>
 
-              {/* Energy Customer Type (Home vs Business) */}
+              {/* Energy Customer Type (Business vs Home) */}
               {activeTab === 'energy' && (
                 <div className="calc-subtab-list">
-                  <button
-                    type="button"
-                    onClick={() => setCustomerType('residential')}
-                    className={`calc-subtab-btn ${customerType === 'residential' ? 'active-residential' : ''}`}
-                  >
-                    <Home size={14} /> Home Energy
-                  </button>
                   <button
                     type="button"
                     onClick={() => setCustomerType('business')}
                     className={`calc-subtab-btn ${customerType === 'business' ? 'active-business' : ''}`}
                   >
                     <Building size={14} /> Business Energy
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCustomerType('residential')}
+                    className={`calc-subtab-btn ${customerType === 'residential' ? 'active-residential' : ''}`}
+                  >
+                    <Home size={14} /> Home Energy
                   </button>
                 </div>
               )}
