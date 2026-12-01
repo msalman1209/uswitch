@@ -100,12 +100,14 @@ function EnergyJourney() {
   const [annualGasKwh, setAnnualGasKwh] = useState(initialType === 'business' ? '75000' : '11500');
   const [mpan, setMpan] = useState('');
   const [mprn, setMprn] = useState('');
+  const [showMeterInputs, setShowMeterInputs] = useState(false);
+  const [selectedTerm, setSelectedTerm] = useState<'all' | number>('all');
   
   // Results Filters & Sorting
   const [filterGreenOnly, setFilterGreenOnly] = useState(false);
   const [filterNoExitFees, setFilterNoExitFees] = useState(false);
   const [filterFixedOnly, setFilterFixedOnly] = useState(false);
-  const [sortOption, setSortOption] = useState<'savings' | 'cost' | 'rating'>('savings');
+  const [sortOption, setSortOption] = useState<'savings' | 'cost' | 'term_desc' | 'term_asc'>('savings');
   const [expandedTariffId, setExpandedTariffId] = useState<string | number | null>(null);
 
   // Switch Modal State
@@ -294,6 +296,7 @@ function EnergyJourney() {
         propertySize,
         annualElecKwh: usageType === 'exact' ? parseFloat(annualElecKwh) : undefined,
         annualGasKwh: usageType === 'exact' ? parseFloat(annualGasKwh) : undefined,
+        preferredTerm: selectedTerm,
         mpan: mpan.replace(/\D/g, '') || undefined,
         mprn: mprn.replace(/\D/g, '') || undefined,
         fuelType
@@ -487,6 +490,7 @@ function EnergyJourney() {
           comparisonId: comparisonResults?.comparisonId,
           searchId: switchModalDeal.searchReference || comparisonResults?.searchId,
           dealId: switchModalDeal.id,
+          contractLength: switchModalDeal.contractLength,
           mpxn: switchModalDeal.mpxn || (switchModalDeal.fuel === 'electricity' ? mpan.replace(/\D/g, '') : mprn.replace(/\D/g, '')) || undefined,
           mpan: mpan.replace(/\D/g, '') || undefined,
           mprn: mprn.replace(/\D/g, '') || undefined,
@@ -1158,54 +1162,118 @@ function EnergyJourney() {
                 </div>
               )}
 
-              {/* Meter Numbers (MPAN / MPRN) for Live Jellyfish Medusa API */}
+              {/* Contract Duration Preference (3 to 36 Months) */}
               <div style={{
                 background: '#f8fafc',
                 border: '1px solid #cbd5e1',
                 borderRadius: '14px',
                 padding: '16px 20px',
-                marginBottom: '18px'
+                marginBottom: '16px'
               }}>
                 <div style={{ fontWeight: 700, fontSize: '0.92rem', color: '#0f172a', marginBottom: '4px' }}>
-                  Meter Point References (for Live Jellyfish API Quotes)
+                  Preferred Contract Length
                 </div>
                 <p style={{ fontSize: '0.8rem', color: '#64748b', margin: '0 0 12px' }}>
-                  Jellyfish Medusa API quotes live supplier tariffs using your UK meter number (found on your energy bill).
+                  Compare all contract terms or focus on 12, 24, or 36 month fixed packages.
                 </p>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
-                  {(fuelType === 'electricity' || fuelType === 'both') && (
-                    <div>
-                      <label htmlFor="elec-mpan-input" style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                        Electricity MPAN (13 digits)
-                      </label>
-                      <input
-                        id="elec-mpan-input"
-                        type="text"
-                        className="form-control"
-                        value={mpan}
-                        onChange={(e) => setMpan(e.target.value)}
-                        placeholder="e.g. 1013080144169"
-                        maxLength={21}
-                      />
-                    </div>
-                  )}
-                  {(fuelType === 'gas' || fuelType === 'both') && (
-                    <div>
-                      <label htmlFor="gas-mprn-input" style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
-                        Gas MPRN (6–12 digits)
-                      </label>
-                      <input
-                        id="gas-mprn-input"
-                        type="text"
-                        className="form-control"
-                        value={mprn}
-                        onChange={(e) => setMprn(e.target.value)}
-                        placeholder="e.g. 1537036501"
-                        maxLength={12}
-                      />
-                    </div>
-                  )}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                  {[
+                    { value: 'all' as const, label: 'All Terms (3–36M)' },
+                    { value: 36, label: '36 Months' },
+                    { value: 24, label: '24 Months' },
+                    { value: 12, label: '12 Months' },
+                    { value: 6, label: '6 Months' },
+                    { value: 3, label: '3 Months' }
+                  ].map((opt) => {
+                    const active = selectedTerm === opt.value;
+                    return (
+                      <button
+                        key={String(opt.value)}
+                        type="button"
+                        onClick={() => setSelectedTerm(opt.value)}
+                        style={{
+                          padding: '8px 14px',
+                          borderRadius: '999px',
+                          border: active ? '1.5px solid #00b050' : '1px solid #cbd5e1',
+                          background: active ? '#ecfdf5' : '#ffffff',
+                          color: active ? '#065f46' : '#334155',
+                          fontWeight: 700,
+                          fontSize: '0.84rem',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
                 </div>
+              </div>
+
+              {/* Postcode/Address Live Lookup Info + Optional Meter Numbers */}
+              <div style={{
+                background: '#f8fafc',
+                border: '1px solid #e2e8f0',
+                borderRadius: '14px',
+                padding: '14px 18px',
+                marginBottom: '18px'
+              }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                  <div style={{ fontSize: '0.84rem', color: '#334155' }}>
+                    <strong>No MPAN/MPRN required:</strong> Fetching live Jellyfish tariffs automatically for <strong>{postcode}</strong>{selectedAddress ? ` (${selectedAddress})` : ''}.
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowMeterInputs((prev) => !prev)}
+                    style={{
+                      background: 'transparent',
+                      border: 'none',
+                      color: '#00b050',
+                      fontWeight: 700,
+                      fontSize: '0.82rem',
+                      cursor: 'pointer',
+                      padding: 0
+                    }}
+                  >
+                    {showMeterInputs ? 'Hide MPAN/MPRN ▲' : 'Have your MPAN/MPRN? (Optional) ▼'}
+                  </button>
+                </div>
+
+                {showMeterInputs && (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px', marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #e2e8f0' }}>
+                    {(fuelType === 'electricity' || fuelType === 'both') && (
+                      <div>
+                        <label htmlFor="elec-mpan-input" style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
+                          Electricity MPAN (Optional, 13 digits)
+                        </label>
+                        <input
+                          id="elec-mpan-input"
+                          type="text"
+                          className="form-control"
+                          value={mpan}
+                          onChange={(e) => setMpan(e.target.value)}
+                          placeholder="Leave blank to fetch by postcode"
+                          maxLength={21}
+                        />
+                      </div>
+                    )}
+                    {(fuelType === 'gas' || fuelType === 'both') && (
+                      <div>
+                        <label htmlFor="gas-mprn-input" style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
+                          Gas MPRN (Optional, 6–12 digits)
+                        </label>
+                        <input
+                          id="gas-mprn-input"
+                          type="text"
+                          className="form-control"
+                          value={mprn}
+                          onChange={(e) => setMprn(e.target.value)}
+                          placeholder="Leave blank to fetch by postcode"
+                          maxLength={12}
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               {customerType === 'residential' && (
@@ -1380,6 +1448,22 @@ function EnergyJourney() {
               {/* SIDEBAR FILTERS */}
               <aside className="sidebar-filters">
                 <div className="filter-section">
+                  <span className="filter-title">Contract Length</span>
+                  <select
+                    className="form-control"
+                    value={String(selectedTerm)}
+                    onChange={(e) => setSelectedTerm(e.target.value === 'all' ? 'all' : Number(e.target.value))}
+                  >
+                    <option value="all">All Contract Terms (3–36M)</option>
+                    <option value="36">36 Months (3 Years)</option>
+                    <option value="24">24 Months (2 Years)</option>
+                    <option value="12">12 Months (1 Year)</option>
+                    <option value="6">6 Months</option>
+                    <option value="3">3 Months</option>
+                  </select>
+                </div>
+
+                <div className="filter-section">
                   <span className="filter-title">Sort By</span>
                   <select 
                     className="form-control"
@@ -1388,7 +1472,8 @@ function EnergyJourney() {
                   >
                     <option value="savings">Highest Annual Savings</option>
                     <option value="cost">Lowest Monthly Cost</option>
-                    <option value="rating">Top Customer Rating</option>
+                    <option value="term_desc">Longest Term (36M First)</option>
+                    <option value="term_asc">Shortest Term (3M First)</option>
                   </select>
                 </div>
 
@@ -1432,6 +1517,57 @@ function EnergyJourney() {
 
               {/* DEALS LIST */}
               <section className="results-list">
+                {comparisonResults.results.deals.length > 0 && (
+                  <div style={{
+                    background: '#ffffff',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: '14px',
+                    padding: '12px 16px',
+                    marginBottom: '14px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: '10px'
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#475569' }}>Contract Duration:</span>
+                      {[
+                        { value: 'all' as const, label: 'All' },
+                        ...((comparisonResults.results.availableTerms as number[] | undefined) || [36, 24, 12, 6, 3])
+                          .slice()
+                          .sort((a, b) => b - a)
+                          .map((t) => ({ value: t, label: `${t} Months` }))
+                      ].map((tab) => {
+                        const active = selectedTerm === tab.value;
+                        return (
+                          <button
+                            key={String(tab.value)}
+                            type="button"
+                            onClick={() => setSelectedTerm(tab.value)}
+                            style={{
+                              padding: '6px 12px',
+                              borderRadius: '999px',
+                              border: active ? '1.5px solid #001f44' : '1px solid #cbd5e1',
+                              background: active ? '#001f44' : '#ffffff',
+                              color: active ? '#ffffff' : '#334155',
+                              fontWeight: 700,
+                              fontSize: '0.8rem',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            {tab.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <span style={{ fontSize: '0.78rem', color: '#64748b' }}>
+                      {comparisonResults.quoteMode === 'exact_meter'
+                        ? 'Quoted for your exact MPAN/MPRN'
+                        : `Quoted by postcode (${comparisonResults.dnoRegion || postcode})`}
+                    </span>
+                  </div>
+                )}
                 {comparisonResults.results.deals.length === 0 ? (
                   <div style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '18px', padding: '28px', textAlign: 'left' }}>
                     <h3 style={{ margin: '0 0 8px', fontSize: '1.2rem', fontWeight: 800, color: 'var(--brand-primary)' }}>
@@ -1483,14 +1619,16 @@ function EnergyJourney() {
                   </div>
                 ) : comparisonResults.results.deals
                   .filter((deal: any) => {
+                    if (selectedTerm !== 'all' && Number(deal.contractLength) !== Number(selectedTerm)) return false;
                     if (filterGreenOnly && !deal.isGreen) return false;
                     if (filterNoExitFees && deal.exitFee > 0) return false;
-                    if (filterFixedOnly && !deal.planName.toLowerCase().includes('fixed')) return false;
+                    if (filterFixedOnly && !deal.fixed && !String(deal.planName || '').toLowerCase().includes('fixed')) return false;
                     return true;
                   })
                   .sort((a: any, b: any) => {
                     if (sortOption === 'cost') return a.costMonthly - b.costMonthly;
-                    if (sortOption === 'rating') return (b.rating || 4.5) - (a.rating || 4.5);
+                    if (sortOption === 'term_desc') return (Number(b.contractLength) || 0) - (Number(a.contractLength) || 0) || a.costMonthly - b.costMonthly;
+                    if (sortOption === 'term_asc') return (Number(a.contractLength) || 0) - (Number(b.contractLength) || 0) || a.costMonthly - b.costMonthly;
                     return b.savingAnnual - a.savingAnnual;
                   })
                   .map((deal: any, index: number) => {
@@ -1681,8 +1819,50 @@ function EnergyJourney() {
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', color: '#15803d', flexWrap: 'wrap', gap: '8px' }}>
                       <span>Estimated Annual Savings: <strong>Save £{switchModalDeal.savingAnnual}/year</strong></span>
-                      <span>Contract Term: <strong>{switchModalDeal.contractLength || 12}M Fixed</strong></span>
+                      <span>Contract Term: <strong>{switchModalDeal.contractLength ? `${switchModalDeal.contractLength} Months` : 'Variable'} {switchModalDeal.fixed === false ? '' : 'Fixed'}</strong></span>
                     </div>
+                    {(() => {
+                      const familyName = String(switchModalDeal.planName || '').replace(/\b\d+\s*Months?\b/i, '').replace(/\(.*?\)/g, '').trim().toLowerCase();
+                      const siblingTerms = (comparisonResults?.results?.deals || [])
+                        .filter((d: any) => {
+                          const dFam = String(d.planName || '').replace(/\b\d+\s*Months?\b/i, '').replace(/\(.*?\)/g, '').trim().toLowerCase();
+                          return d.fuel === switchModalDeal.fuel && d.contractLength && dFam === familyName;
+                        })
+                        .sort((a: any, b: any) => Number(a.contractLength) - Number(b.contractLength));
+
+                      if (siblingTerms.length <= 1) return null;
+                      return (
+                        <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px solid #bbf7d0' }}>
+                          <span style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#166534', marginBottom: '6px' }}>
+                            Switch Contract Duration (change between 3M – 36M):
+                          </span>
+                          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                            {siblingTerms.map((alt: any) => {
+                              const isCurrent = alt.id === switchModalDeal.id;
+                              return (
+                                <button
+                                  key={String(alt.id)}
+                                  type="button"
+                                  onClick={() => setSwitchModalDeal(alt)}
+                                  style={{
+                                    padding: '5px 11px',
+                                    borderRadius: '999px',
+                                    border: isCurrent ? '1.5px solid #166534' : '1px solid #86efac',
+                                    background: isCurrent ? '#166534' : '#ffffff',
+                                    color: isCurrent ? '#ffffff' : '#166534',
+                                    fontWeight: 700,
+                                    fontSize: '0.78rem',
+                                    cursor: 'pointer'
+                                  }}
+                                >
+                                  {alt.contractLength}M (£{alt.costMonthly}/mo)
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {/* Supply Address */}

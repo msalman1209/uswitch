@@ -774,6 +774,53 @@ function mapJellyfishProductToDeal(params: {
   };
 }
 
+async function resolveRegionalBenchmarkMpxn(postcode: string): Promise<{
+  dnoRegion: string;
+  benchmarkMpan: string;
+  benchmarkMprn: string;
+}> {
+  const clean = postcode.replace(/\s+/g, '').toUpperCase();
+  let regionLabel = 'UK National Grid';
+  let useNorthernMpan = false;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    const res = await fetch(`https://api.postcodes.io/postcodes/${encodeURIComponent(clean)}`, {
+      signal: controller.signal
+    });
+    clearTimeout(timer);
+
+    if (res.ok) {
+      const json: any = await res.json();
+      const result = json?.result;
+      if (result) {
+        const ukRegion = String(result.region || '').trim();
+        const country = String(result.country || '').trim();
+        const district = String(result.admin_district || '').trim();
+        regionLabel = [ukRegion || country, district].filter(Boolean).join(' · ') || 'UK National Grid';
+
+        if (
+          country === 'Scotland' ||
+          ukRegion === 'North West' ||
+          ukRegion === 'North East' ||
+          ukRegion === 'Yorkshire and The Humber'
+        ) {
+          useNorthernMpan = true;
+        }
+      }
+    }
+  } catch {
+    // Keep national benchmark fallback if postcodes.io times out
+  }
+
+  return {
+    dnoRegion: regionLabel,
+    benchmarkMpan: useNorthernMpan ? '1800033435829' : '1013080144169',
+    benchmarkMprn: '1537036501'
+  };
+}
+
 export async function createJellyfishSearch(req: AuthRequest, res: Response) {
   const {
     postcode,
@@ -799,6 +846,7 @@ export async function createJellyfishSearch(req: AuthRequest, res: Response) {
     contractEndDate,
     signatoryName,
     signatoryRole,
+    preferredTerm = 'all',
     mpan,
     mprn,
     mpxn
@@ -811,8 +859,13 @@ export async function createJellyfishSearch(req: AuthRequest, res: Response) {
 
     const isCommercial = isBusiness === true || customerType === 'business';
     const rawMpxnDigits = cleanDigits(mpxn);
-    const resolvedMpan = cleanDigits(mpan) || (rawMpxnDigits.length === 13 ? rawMpxnDigits : '');
-    const resolvedMprn = cleanDigits(mprn) || (rawMpxnDigits.length >= 6 && rawMpxnDigits.length <= 12 ? rawMpxnDigits : '');
+    const userMpan = cleanDigits(mpan) || (rawMpxnDigits.length === 13 ? rawMpxnDigits : '');
+    const userMprn = cleanDigits(mprn) || (rawMpxnDigits.length >= 6 && rawMpxnDigits.length <= 12 ? rawMpxnDigits : '');
+
+    const regional = await resolveRegionalBenchmarkMpxn(postcode);
+    const resolvedMpan = userMpan || regional.benchmarkMpan;
+    const resolvedMprn = userMprn || regional.benchmarkMprn;
+    const quoteMode: 'exact_meter' | 'postcode_region' = (userMpan || userMprn) ? 'exact_meter' : 'postcode_region';
 
     let elecUsage = isCommercial ? 30000 : 2900;
     let gasUsage = isCommercial ? 75000 : 11500;
@@ -990,6 +1043,10 @@ export async function createJellyfishSearch(req: AuthRequest, res: Response) {
 
     deals.sort((a, b) => a.costAnnual - b.costAnnual);
 
+    const availableTerms = Array.from(
+      new Set(deals.map((d) => Number(d.contractLength)).filter((n) => !Number.isNaN(n) && n > 0))
+    ).sort((a, b) => a - b);
+
     const resolvedEmail = (typeof customerEmail === 'string' && customerEmail.trim())
       ? customerEmail.trim()
       : (req.user?.email || null);
@@ -1010,8 +1067,8 @@ export async function createJellyfishSearch(req: AuthRequest, res: Response) {
       propertySize,
       elecUsage,
       gasUsage,
-      mpan: resolvedMpan || null,
-      mprn: resolvedMprn || null,
+      mpan: userMpan || null,
+      mprn: userMprn || null,
       businessName,
       businessType,
       companyNumber,
@@ -1029,9 +1086,13 @@ export async function createJellyfishSearch(req: AuthRequest, res: Response) {
         costAnnual: parseFloat(currentAnnualCost.toFixed(2))
       },
       deals,
+      availableTerms,
+      preferredTerm,
+      quoteMode,
+      dnoRegion: regional.dnoRegion,
       volumeTier: volumeTierSummary,
       isLiveJellyfish,
-      requiresMpxn: !hasRelevantMpxn,
+      requiresMpxn: deals.length === 0 && !hasRelevantMpxn,
       notice: deals.length === 0 ? apiErrorNotice : null,
       searchIds,
       isBusiness: isCommercial
@@ -1052,7 +1113,11 @@ export async function createJellyfishSearch(req: AuthRequest, res: Response) {
       businessName: businessName || null,
       volumeTier: volumeTierSummary,
       isLiveJellyfish,
-      requiresMpxn: !hasRelevantMpxn,
+      quoteMode,
+      dnoRegion: regional.dnoRegion,
+      availableTerms,
+      preferredTerm,
+      requiresMpxn: deals.length === 0 && !hasRelevantMpxn,
       notice: deals.length === 0 ? apiErrorNotice : null,
       inputData,
       results
@@ -1593,6 +1658,7 @@ export async function createEnergyContract(req: AuthRequest, res: Response) {
       comparisonId,
       searchId,
       dealId,
+      contractLength: req.body.contractLength || null,
       supplierName: supplierName || 'Jellyfish Energy',
       planName: planName || 'Fixed Energy Tariff',
       costMonthly: parseFloat(Number(costMonthly || 0).toFixed(2)),
