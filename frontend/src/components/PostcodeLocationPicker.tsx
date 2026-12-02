@@ -1,9 +1,8 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Map, MapPin, Plus, RefreshCw, Search } from 'lucide-react';
+import { MapPin, Plus, RefreshCw, Search } from 'lucide-react';
 import { API_BASE, parseJsonResponse } from '@/lib/api';
-import GoogleMapPreview from '@/components/GoogleMapPreview';
 
 const FULL_UK_POSTCODE_REGEX = /^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i;
 const MANUAL_OPTION = '__MANUAL__';
@@ -52,7 +51,6 @@ export default function PostcodeLocationPicker({
   const [manualCity, setManualCity] = useState('');
   const [manualFieldError, setManualFieldError] = useState('');
   const [customAddresses, setCustomAddresses] = useState<string[]>([]);
-  const [showMap, setShowMap] = useState(false);
   const lastFetchedCleanRef = useRef('');
 
   const openManualMode = () => {
@@ -265,78 +263,23 @@ export default function PostcodeLocationPicker({
           }}
         >
           {lookupData && (
-            <>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: '6px',
-                  fontSize: '0.8rem',
-                  fontWeight: 700,
-                  color: '#0a192f',
-                }}
-              >
-                <span style={{ display: 'flex', alignItems: 'center', gap: '5px', color: '#008f40' }}>
-                  <MapPin size={14} />
-                  {[lookupData.street, lookupData.district, lookupData.region].filter(Boolean).join(', ')}
-                </span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                  {!manualMode && (
-                    <button
-                      type="button"
-                      onClick={openManualMode}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '3px',
-                        fontSize: '0.75rem',
-                        fontWeight: 700,
-                        color: '#00b050',
-                        background: 'none',
-                        border: 'none',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      <Plus size={13} /> Enter address manually
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setShowMap((prev) => !prev)}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                      fontSize: '0.74rem',
-                      fontWeight: 700,
-                      color: '#0284c7',
-                      background: '#e0f2fe',
-                      border: '1px solid #bae6fd',
-                      borderRadius: '999px',
-                      padding: '2px 8px',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <Map size={12} /> {showMap ? 'Hide Map' : 'Google Map'}
-                  </button>
-                </div>
-              </div>
-
-              {showMap && (
-                <GoogleMapPreview
-                  query={selectedAddress || `${lookupData.street}, ${lookupData.district}, ${lookupData.postcode}, UK`}
-                  latitude={lookupData.latitude}
-                  longitude={lookupData.longitude}
-                  height={165}
-                  label={`Google Map · ${lookupData.postcode}`}
-                />
-              )}
-            </>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '5px',
+                fontSize: '0.8rem',
+                fontWeight: 700,
+                color: '#008f40',
+              }}
+            >
+              <MapPin size={14} />
+              {[lookupData.street, lookupData.district, lookupData.region].filter(Boolean).join(', ')}
+            </div>
           )}
 
           {!manualMode ? (
+            <>
             <select
               aria-label="Select your address"
               value={activeAddresses.includes(selectedAddress) ? selectedAddress : ''}
@@ -369,6 +312,28 @@ export default function PostcodeLocationPicker({
               ))}
               <option value={MANUAL_OPTION}>My address isn&apos;t listed — enter manually</option>
             </select>
+            {lookupData && (
+              <button
+                type="button"
+                onClick={openManualMode}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  alignSelf: 'flex-start',
+                  gap: '3px',
+                  fontSize: '0.75rem',
+                  fontWeight: 700,
+                  color: '#00b050',
+                  background: 'none',
+                  border: 'none',
+                  cursor: 'pointer',
+                  padding: 0,
+                }}
+              >
+                <Plus size={13} /> Enter address manually
+              </button>
+            )}
+            </>
           ) : (
             <div
               style={{
