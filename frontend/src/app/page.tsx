@@ -4,8 +4,8 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { 
-  Wifi, Zap, CreditCard, ArrowRight, 
-  CheckCircle2, Star, Shield, ChevronRight, Building, Home
+  Wifi, Zap, CreditCard, ArrowRight,
+  Shield, ChevronRight, Building, Home
 } from 'lucide-react';
 import PostcodeLocationPicker from '@/components/PostcodeLocationPicker';
 
@@ -91,8 +91,8 @@ export default function HomePage() {
 
   const faqs = [
     {
-      q: 'Is NexGen Power SolutionsNexGen completely free to use?',
-      a: 'Yes,  Power Solutions is 100% free for customers. We earn a commission from energy suppliers, broadband providers, and financial institutions when you successfully switch through our site.'
+      q: 'Is NexGen Power Solutions completely free to use?',
+      a: 'Yes, NexGen Power Solutions is 100% free for customers. We earn a commission from energy suppliers, broadband providers, and financial institutions when you successfully switch through our site.'
     }, 
     {
       q: 'Will my energy or broadband connection be interrupted when I switch?',
@@ -126,11 +126,6 @@ export default function HomePage() {
                 Join thousands of UK businesses and homes who have saved money on Gas, Electricity, Broadband & Card Machines with NexGen Power Solutions.
               </p>
 
-              <div className="hero-trust-list">
-                <span className="hero-trust-item"><CheckCircle2 size={18} color="#00b050" /> Fast & Free Switch</span>
-                <span className="hero-trust-item"><CheckCircle2 size={18} color="#00b050" /> No hidden fees</span>
-                <span className="hero-trust-item"><CheckCircle2 size={18} color="#00b050" /> Official Guarantee</span>
-              </div>
             </div>
 
             {/* Right Interactive Calculator Card */}
@@ -249,9 +244,6 @@ export default function HomePage() {
                     {deal.category} • {deal.tag}
                   </span>
                   <div className="provider-logo-badge">{deal.provider}</div>
-                  <div className="deal-rating">
-                    <Star size={14} fill="#eab308" color="#eab308" /> 4.8 / 5 Customer Rating
-                  </div>
                 </div>
 
                 <div className="deal-specs-grid">
@@ -290,10 +282,10 @@ export default function HomePage() {
             Compare leading UK providers in one place
           </h3>
           <div className="trust-logos">
-            <span className="trust-logo-item" style={{ color: '#001080' }}>VIRGIN MEDIA</span>
-            <span className="trust-logo-item" style={{ color: '#0072c6' }}>SKY</span>
-            <span className="trust-logo-item" style={{ color: '#5514b4' }}>BT FIBRE</span>
-            <span className="trust-logo-item" style={{ color: '#10b981' }}>OCTOPUS ENERGY</span>
+            <span className="trust-logo-item" style={{ color: '#64748b' }}>VIRGIN MEDIA</span>
+            <span className="trust-logo-item" style={{ color: '#64748b' }}>SKY</span>
+            <span className="trust-logo-item" style={{ color: '#64748b' }}>BT FIBRE</span>
+            <span className="trust-logo-item" style={{ color: '#64748b' }}>OCTOPUS ENERGY</span>
           </div>
         </div>
       </section>
