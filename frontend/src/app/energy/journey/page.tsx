@@ -30,6 +30,43 @@ const TOP_BUSINESS_SUPPLIERS = [
   { name: 'ScottishPower Business', color: '#008b8b', tag: 'Commercial Rates' }
 ];
 
+// UK average rates used by the "Your Bill" step to estimate annual usage
+// from an average monthly bill. Domestic VAT is 5%; business VAT is 20%.
+const BILL_RATES = {
+  residential: {
+    elec: { unitRatePence: 25, standingChargePencePerDay: 55, vat: 0.05 },
+    gas: { unitRatePence: 6.5, standingChargePencePerDay: 30, vat: 0.05 },
+  },
+  business: {
+    elec: { unitRatePence: 28, standingChargePencePerDay: 65, vat: 0.20 },
+    gas: { unitRatePence: 8, standingChargePencePerDay: 35, vat: 0.20 },
+  },
+} as const;
+
+type SizeBucket = 'small' | 'medium' | 'large';
+
+// Annual cost = monthly bill x 12. Strip VAT, subtract a year of standing
+// charge, and the rest buys units at the unit rate. A bill that barely
+// covers the standing charge estimates to 0 kWh.
+function billToAnnualKwh(monthlyBillPounds: number, unitRatePence: number, standingChargePencePerDay: number, vatRate: number): number {
+  const exVatAnnual = (monthlyBillPounds * 12) / (1 + vatRate);
+  const standingAnnual = (standingChargePencePerDay / 100) * 365;
+  const unitRatePounds = unitRatePence / 100;
+  return Math.max(0, Math.round((exVatAnnual - standingAnnual) / unitRatePounds));
+}
+
+// Bucket boundaries are the midpoints between the Usage step's estimate-card
+// values (residential elec 1800/2900/4300, gas 6000/12000/17000;
+// business elec 10000/30000/85000, gas 25000/75000/200000).
+function kwhToSizeBucket(kwh: number, isBusiness: boolean, fuel: 'elec' | 'gas'): SizeBucket {
+  const bounds = isBusiness
+    ? (fuel === 'elec' ? { mediumFrom: 20000, largeFrom: 57500 } : { mediumFrom: 50000, largeFrom: 137500 })
+    : (fuel === 'elec' ? { mediumFrom: 2350, largeFrom: 3600 } : { mediumFrom: 9000, largeFrom: 14500 });
+  if (kwh < bounds.mediumFrom) return 'small';
+  if (kwh < bounds.largeFrom) return 'medium';
+  return 'large';
+}
+
 export default function EnergyJourneyPage() {
   return (
     <React.Suspense fallback={
@@ -98,6 +135,12 @@ function EnergyJourney() {
   const [propertySize, setPropertySize] = useState<'small' | 'medium' | 'large'>('medium');
   const [annualElecKwh, setAnnualElecKwh] = useState(initialType === 'business' ? '30000' : '2900');
   const [annualGasKwh, setAnnualGasKwh] = useState(initialType === 'business' ? '75000' : '11500');
+
+  // "Your Bill" step (Step 4): average monthly bill, used to estimate annual usage
+  const [monthlyElecBill, setMonthlyElecBill] = useState('');
+  const [monthlyGasBill, setMonthlyGasBill] = useState('');
+  const [billError, setBillError] = useState('');
+  const [billEstimate, setBillEstimate] = useState<{ elec: number | null; gas: number | null } | null>(null);
   const [mpan, setMpan] = useState('');
   const [mprn, setMprn] = useState('');
   const [showMeterInputs, setShowMeterInputs] = useState(false);
@@ -254,6 +297,12 @@ function EnergyJourney() {
   // Switch between Residential Home and Business Premises
   const handleToggleCustomerType = (type: 'residential' | 'business') => {
     setCustomerType(type);
+    // A bill estimate belongs to the old customer type — clear it so the
+    // Usage step never shows a stale estimate.
+    setBillEstimate(null);
+    setMonthlyElecBill('');
+    setMonthlyGasBill('');
+    setBillError('');
     if (type === 'business') {
       const list = businessAddresses.length > 0 ? businessAddresses : addressList;
       setAddressList(list);
@@ -343,7 +392,7 @@ function EnergyJourney() {
   };
 
   // Stepper definition (address is already selected on the landing page)
-  const STEP_TITLES = ['Fuel', 'Supplier', 'Billing', 'Usage', 'Tariffs'];
+  const STEP_TITLES = ['Fuel', 'Supplier', 'Billing', 'Your Bill', 'Usage', 'Tariffs'];
 
   // Handle Postcode update
   const handleSavePostcode = (e: React.FormEvent) => {
@@ -366,7 +415,7 @@ function EnergyJourney() {
     }
     setUsageEmailError('');
     setLoading(true);
-    // The user clicks "Run Comparison" at the bottom of the long Step 4
+    // The user clicks "Run Comparison" at the bottom of the long Step 5
     // form, so scroll now — the loading card renders at the top of the
     // page and would otherwise be off-screen until the step changes.
     window.scrollTo(0, 0);
@@ -415,7 +464,7 @@ function EnergyJourney() {
         throw new Error(data?.error || 'Live Jellyfish tariff search failed.');
       }
       setComparisonResults(data);
-      setStep(5);
+      setStep(6);
     } catch (error: any) {
       console.error('Error running comparison:', error);
       alert(error?.message || 'Failed to connect to the live comparison engine. Please check connection.');
@@ -668,8 +717,39 @@ function EnergyJourney() {
     }
   };
 
+  // "Your Bill" step: turn an average monthly bill into estimated annual
+  // usage, then auto-select the matching usage-size card on the next step.
+  const handleCalculateBill = () => {
+    const rates = customerType === 'business' ? BILL_RATES.business : BILL_RATES.residential;
+    const elecBill = fuelType !== 'gas' ? parseFloat(monthlyElecBill) : NaN;
+    const gasBill = fuelType !== 'electricity' ? parseFloat(monthlyGasBill) : NaN;
+    if ((fuelType !== 'gas' && !(elecBill > 0)) || (fuelType !== 'electricity' && !(gasBill > 0))) {
+      setBillError('Please enter your average monthly bill (more than £0) for each fuel shown.');
+      return;
+    }
+    const elecKwh = fuelType !== 'gas'
+      ? billToAnnualKwh(elecBill, rates.elec.unitRatePence, rates.elec.standingChargePencePerDay, rates.elec.vat)
+      : null;
+    const gasKwh = fuelType !== 'electricity'
+      ? billToAnnualKwh(gasBill, rates.gas.unitRatePence, rates.gas.standingChargePencePerDay, rates.gas.vat)
+      : null;
+    const isBusiness = customerType === 'business';
+    const buckets: SizeBucket[] = [];
+    if (elecKwh !== null) buckets.push(kwhToSizeBucket(elecKwh, isBusiness, 'elec'));
+    if (gasKwh !== null) buckets.push(kwhToSizeBucket(gasKwh, isBusiness, 'gas'));
+    const rank: Record<SizeBucket, number> = { small: 0, medium: 1, large: 2 };
+    const size: SizeBucket = buckets.reduce((a, b) => (rank[b] > rank[a] ? b : a), 'small' as SizeBucket);
+    setPropertySize(size);
+    if (elecKwh !== null) setAnnualElecKwh(String(elecKwh));
+    if (gasKwh !== null) setAnnualGasKwh(String(gasKwh));
+    setUsageType('estimate');
+    setBillEstimate({ elec: elecKwh, gas: gasKwh });
+    setBillError('');
+    setStep(5);
+  };
+
   // Helper selectors
-  const nextStep = () => setStep(prev => Math.min(prev + 1, 5));
+  const nextStep = () => setStep(prev => Math.min(prev + 1, 6));
   const prevStep = () => setStep(prev => Math.max(prev - 1, 1));
 
   // Filtered addresses for search
@@ -688,14 +768,14 @@ function EnergyJourney() {
       <div className="container">
 
         {/* TOP TRUST & PROGRESS HEADER */}
-        {step < 5 && (
+        {step < 6 && (
           <div className="stepper-container">
-            <div className="step-count">Step {step} of 5 · {STEP_TITLES[step - 1]}</div>
+            <div className="step-count">Step {step} of {STEP_TITLES.length} · {STEP_TITLES[step - 1]}</div>
             {/* Stepper Bar */}
             <div className="stepper-steps">
               <div 
                 className="stepper-progress-fill" 
-                style={{ width: `${((step - 1) / 4) * 100}%` }}
+                style={{ width: `${((step - 1) / (STEP_TITLES.length - 1)) * 100}%` }}
               ></div>
               {STEP_TITLES.map((title, idx) => {
                 const stepNum = idx + 1;
@@ -1067,14 +1147,106 @@ function EnergyJourney() {
         )}
 
         {/* ========================================================================= */}
-        {/* STEP 4: USAGE ESTIMATOR */}
+        {/* STEP 4: YOUR BILL */}
         {/* ========================================================================= */}
         {!loading && step === 4 && (
           <div className="wizard-layout">
             <div className="wizard-card">
               <div className="wizard-header">
+                <h2>What is your average energy bill?</h2>
+                <p>Tell us what you usually pay and we&apos;ll estimate your annual usage — no bill needed after this.</p>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: fuelType === 'both' ? '1fr 1fr' : '1fr', gap: '16px', marginBottom: '16px' }}>
+                {fuelType !== 'gas' && (
+                  <div className="form-group">
+                    <label className="form-label" htmlFor="bill-elec">Average electricity bill (£ / month)</label>
+                    <input
+                      id="bill-elec"
+                      type="number"
+                      min="0"
+                      step="1"
+                      inputMode="decimal"
+                      className="form-control"
+                      placeholder="e.g. 85"
+                      value={monthlyElecBill}
+                      onChange={(e) => {
+                        setMonthlyElecBill(e.target.value);
+                        setBillError('');
+                      }}
+                    />
+                  </div>
+                )}
+                {fuelType !== 'electricity' && (
+                  <div className="form-group">
+                    <label className="form-label" htmlFor="bill-gas">Average gas bill (£ / month)</label>
+                    <input
+                      id="bill-gas"
+                      type="number"
+                      min="0"
+                      step="1"
+                      inputMode="decimal"
+                      className="form-control"
+                      placeholder="e.g. 60"
+                      value={monthlyGasBill}
+                      onChange={(e) => {
+                        setMonthlyGasBill(e.target.value);
+                        setBillError('');
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+
+              {billError && (
+                <span style={{ color: '#ef4444', fontSize: '0.85rem', fontWeight: 600, display: 'block', marginBottom: '12px' }}>{billError}</span>
+              )}
+
+              <p style={{ fontSize: '0.82rem', color: '#64748b', margin: '0 0 20px' }}>
+                {customerType === 'business'
+                  ? 'Estimated using UK average business rates — electricity 28p/kWh + 65p/day standing charge, gas 8p/kWh + 35p/day standing charge, plus 20% VAT.'
+                  : 'Estimated using UK average rates — electricity 25p/kWh + 55p/day standing charge, gas 6.5p/kWh + 30p/day standing charge, plus 5% VAT.'}
+              </p>
+
+              <div className="wizard-actions">
+                <button onClick={prevStep} className="btn-outline">
+                  <ChevronLeft size={16} /> Back
+                </button>
+                <button onClick={handleCalculateBill} className="btn-primary">
+                  Calculate my usage <ChevronRight size={16} />
+                </button>
+              </div>
+
+              <div style={{ textAlign: 'center', marginTop: '14px' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBillError('');
+                    setStep(5);
+                  }}
+                  style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', fontSize: '0.88rem', fontWeight: 600, textDecoration: 'underline' }}
+                >
+                  I don&apos;t know my bill — skip
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================================= */}
+        {/* STEP 5: USAGE ESTIMATOR */}
+        {/* ========================================================================= */}
+        {!loading && step === 5 && (
+          <div className="wizard-layout">
+            <div className="wizard-card">
+              <div className="wizard-header">
                 <h2>How much energy do you use?</h2>
                 <p>{customerType === 'business' ? 'Select your business size or enter exact kWh from a recent energy bill.' : 'Select your home size or enter exact kWh from a recent energy bill.'}</p>
+                {billEstimate && (
+                  <p style={{ fontSize: '0.85rem', color: '#008a00', fontWeight: 600, marginTop: '6px' }}>
+                    Estimated from your bill: {billEstimate.elec !== null && `~${billEstimate.elec.toLocaleString()} kWh electricity a year`}{billEstimate.elec !== null && billEstimate.gas !== null && ' / '}{billEstimate.gas !== null && `~${billEstimate.gas.toLocaleString()} kWh gas a year`}
+                  </p>
+                )}
               </div>
 
               {/* Estimation Mode Toggle */}
@@ -1446,9 +1618,9 @@ function EnergyJourney() {
         )}
 
         {/* ========================================================================= */}
-        {/* STEP 5: LIVE JELLYFISH RESULTS DASHBOARD */}
+        {/* STEP 6: LIVE JELLYFISH RESULTS DASHBOARD */}
         {/* ========================================================================= */}
-        {!loading && step === 5 && comparisonResults && (
+        {!loading && step === 6 && comparisonResults && (
           <div className="results-layout">
             
             {/* Header Results Summary Banner */}
