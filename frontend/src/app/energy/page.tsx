@@ -62,11 +62,6 @@ function EnergyLanding() {
                 Compare cheap fixed tariffs and 100% green energy options from top UK suppliers in under 3 minutes.
               </p>
 
-              <div style={{ display: 'flex', gap: '20px', color: '#cbd5e1', fontSize: '0.9rem', fontWeight: 600 }}>
-                <span>✓ 100% Free Service</span>
-                <span>✓ No disruption to supply</span>
-                <span>✓ Fixed Price Protection</span>
-              </div>
             </div>
 
             {/* Energy Switcher Calculator Card */}
@@ -168,9 +163,6 @@ function EnergyLanding() {
                 </button>
               </form>
 
-              <div className="calc-guarantee">
-                <Leaf size={14} color="#00b050" /> Includes 100% Renewable Green Tariffs
-              </div>
             </div>
           </div>
         </div>
