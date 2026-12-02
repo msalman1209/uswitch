@@ -10,27 +10,24 @@ import {
 } from 'lucide-react';
 
 import { API_BASE, parseJsonResponse } from '@/lib/api';
-import SupplierLogo from '@/components/SupplierLogo';
 
-// UK Energy Suppliers with styling colors.
-// `name` is the value stored/compared in the journey — do not change it.
-// `display` is the correct official brand name shown on the card.
+// UK Energy Suppliers with styling colors
 const TOP_SUPPLIERS = [
-  { name: 'Octopus Energy', display: 'Octopus Energy', initials: 'OE', color: '#ff0080', tag: 'UK #1 Rated' },
-  { name: 'British Gas', display: 'British Gas', initials: 'BG', color: '#00539b', tag: 'UK Largest' },
-  { name: 'E.ON Next', display: 'E.ON Next', initials: 'E.ON', color: '#e2001a', tag: '100% Renewable' },
-  { name: 'EDF Energy', display: 'EDF Energy', initials: 'EDF', color: '#ea5a00', tag: 'Low Carbon' },
-  { name: 'OVO Energy', display: 'OVO Energy', initials: 'OVO', color: '#008a00', tag: 'Green Plan' },
-  { name: 'ScottishPower', display: 'ScottishPower', initials: 'SP', color: '#008b8b', tag: 'Wind Energy' }
+  { name: 'Octopus Energy', color: '#ff0080', tag: 'UK #1 Rated' },
+  { name: 'British Gas', color: '#00539b', tag: 'UK Largest' },
+  { name: 'E.ON Next', color: '#e2001a', tag: '100% Renewable' },
+  { name: 'EDF Energy', color: '#ea5a00', tag: 'Low Carbon' },
+  { name: 'OVO Energy', color: '#008a00', tag: 'Green Plan' },
+  { name: 'Scottish Power', color: '#008b8b', tag: 'Wind Energy' }
 ];
 
 const TOP_BUSINESS_SUPPLIERS = [
-  { name: 'British Gas Business', display: 'British Gas', initials: 'BG', color: '#00539b', tag: 'UK #1 Commercial' },
-  { name: 'Octopus Energy for Business', display: 'Octopus Energy', initials: 'OE', color: '#ff0080', tag: '100% Green Certified' },
-  { name: 'TotalEnergies Gas & Power', display: 'TotalEnergies', initials: 'TE', color: '#ed1b24', tag: 'SME & Multi-Site' },
-  { name: 'E.ON Next Business', display: 'E.ON Next', initials: 'E.ON', color: '#e2001a', tag: 'Renewable B2B' },
-  { name: 'EDF Energy Business', display: 'EDF Energy', initials: 'EDF', color: '#ea5a00', tag: 'Fixed Price Lock' },
-  { name: 'ScottishPower Business', display: 'ScottishPower', initials: 'SP', color: '#008b8b', tag: 'Commercial Rates' }
+  { name: 'British Gas Business', color: '#00539b', tag: 'UK #1 Commercial' },
+  { name: 'Octopus Energy for Business', color: '#ff0080', tag: '100% Green Certified' },
+  { name: 'TotalEnergies Gas & Power', color: '#ed1b24', tag: 'SME & Multi-Site' },
+  { name: 'E.ON Next Business', color: '#e2001a', tag: 'Renewable B2B' },
+  { name: 'EDF Energy Business', color: '#ea5a00', tag: 'Fixed Price Lock' },
+  { name: 'ScottishPower Business', color: '#008b8b', tag: 'Commercial Rates' }
 ];
 
 export default function EnergyJourneyPage() {
@@ -879,8 +876,8 @@ function EnergyJourney() {
                           }
                         }}
                       >
-                        <SupplierLogo initials={s.initials} color={s.color} name={s.display} />
-                        <span className="supplier-card-badge">{s.display}</span>
+                        <div style={{ width: '12px', height: '12px', borderRadius: '50%', background: s.color }}></div>
+                        <span className="supplier-card-badge">{s.name}</span>
                       </div>
                     );
                   })}
@@ -896,7 +893,7 @@ function EnergyJourney() {
                       }
                     }}
                   >
-                    <SupplierLogo initials="?" color="#64748b" name="Other supplier" />
+                    <div style={{ width: '12px', height: '12px', borderRadius: '50%', background: '#64748b' }}></div>
                     <span className="supplier-card-badge">Other</span>
                     <span style={{ fontSize: '0.725rem', color: '#64748b' }}>Enter manually</span>
                   </div>
@@ -943,8 +940,8 @@ function EnergyJourney() {
                             setGasSupplier(s.name);
                           }}
                         >
-                          <SupplierLogo initials={s.initials} color={s.color} name={s.display} />
-                          <span className="supplier-card-badge">{s.display}</span>
+                          <div style={{ width: '12px', height: '12px', borderRadius: '50%', background: s.color }}></div>
+                          <span className="supplier-card-badge">{s.name}</span>
                           </div>
                       );
                     })}
@@ -955,7 +952,7 @@ function EnergyJourney() {
                         setGasSupplier(customGasSupplier.trim());
                       }}
                     >
-                      <SupplierLogo initials="?" color="#64748b" name="Other supplier" />
+                      <div style={{ width: '12px', height: '12px', borderRadius: '50%', background: '#64748b' }}></div>
                       <span className="supplier-card-badge">Other</span>
                       <span style={{ fontSize: '0.725rem', color: '#64748b' }}>Enter manually</span>
                     </div>
