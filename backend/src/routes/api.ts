@@ -959,7 +959,8 @@ export async function createJellyfishSearch(req: AuthRequest, res: Response) {
               paymentMethod,
               propertySize,
               annualElecKwh: elecUsage,
-              mpxn: resolvedMpan
+              mpxn: resolvedMpan,
+              commission: elecUplift.ratePence
             });
             const elecSearchId = searchResp.id || searchResp.searchId || searchResp._id || null;
             if (elecSearchId) {
@@ -1002,7 +1003,8 @@ export async function createJellyfishSearch(req: AuthRequest, res: Response) {
               paymentMethod,
               propertySize,
               annualGasKwh: gasUsage,
-              mpxn: resolvedMprn
+              mpxn: resolvedMprn,
+              commission: gasUplift.ratePence
             });
             const gasSearchId = searchResp.id || searchResp.searchId || searchResp._id || null;
             if (gasSearchId) {
@@ -1641,6 +1643,13 @@ export async function createEnergyContract(req: AuthRequest, res: Response) {
     const termMonths = Number(req.body.contractLength || rawProduct?.term || 12);
     const resolvedMpxn = String(req.body.mpxn || req.body.mpan || req.body.mprn || '').replace(/\D/g, '');
     const estimatedUsage = Math.max(1, Math.round(Number(req.body.estimatedAnnualUsage || (energy === 'electricity' ? 2900 : 11500))));
+    const upliftTier = calculateVolumeUplift(estimatedUsage, energy);
+    const commissionPerUnit = (req.body.commissionPerUnit !== undefined && req.body.commissionPerUnit !== null && !Number.isNaN(Number(req.body.commissionPerUnit)))
+      ? Number(req.body.commissionPerUnit)
+      : upliftTier.ratePence;
+    const standingUplift = (req.body.standingUplift !== undefined && req.body.standingUplift !== null && !Number.isNaN(Number(req.body.standingUplift)))
+      ? Number(req.body.standingUplift)
+      : 0;
     const annualCostNum = parseFloat(Number(costAnnual ?? rawProduct?.costs?.annualCost ?? 0).toFixed(2));
     const contractCostNum = parseFloat((annualCostNum * (termMonths / 12)).toFixed(2));
     const defaultStart = new Date();
@@ -1700,6 +1709,7 @@ export async function createEnergyContract(req: AuthRequest, res: Response) {
     let jellyfishContractId: string | number | null = null;
     let jellyfishReference: string | null = null;
     let jellyfishStage: string | null = null;
+    let jellyfishCommission: number | string | null = null;
     let documentUploaded = false;
     let jellyfishError: string | null = null;
     let bankWarning: string | null = null;
@@ -1723,6 +1733,8 @@ export async function createEnergyContract(req: AuthRequest, res: Response) {
             : { mprn: resolvedMpxn, aq: estimatedUsage }),
           eac: estimatedUsage,
           overrideUsage: false,
+          commissionPerUnit,
+          standingUplift,
           product: resolvedProductObj || { id: Number(dealId), name: planName, term: termMonths },
           productId: Number(resolvedProductObj?.id || dealId),
           term: termMonths,
@@ -1737,6 +1749,7 @@ export async function createEnergyContract(req: AuthRequest, res: Response) {
           companyName,
           term: termMonths,
           loaBase64: generatedLoaBase64,
+          commissionPerUnit,
           products: [meterPayload],
           ...(typeof req.body.test === 'boolean' ? { test: req.body.test } : {})
         });
@@ -1780,12 +1793,14 @@ export async function createEnergyContract(req: AuthRequest, res: Response) {
             console.warn('Jellyfish document upload notice:', docErr?.message);
           }
 
-          // 4. Fetch latest Jellyfish stage
+          // 4. Fetch latest Jellyfish stage & commission
           try {
             const latest = await jellyfishService.getDynamicContract(jellyfishContractId);
             jellyfishStage = latest?.data?.stage || null;
+            jellyfishCommission = latest?.data?.averageCommission ?? commissionPerUnit;
           } catch {
             jellyfishStage = documentUploaded ? 'PENDING_APPROVAL' : 'INFORMATION_REQUIRED';
+            jellyfishCommission = commissionPerUnit;
           }
         }
       } catch (err: any) {
@@ -1803,6 +1818,8 @@ export async function createEnergyContract(req: AuthRequest, res: Response) {
       reference: jellyfishReference || contractId,
       jellyfishStage,
       documentUploaded,
+      commissionPerUnit,
+      averageCommission: jellyfishCommission ?? commissionPerUnit,
       comparisonId,
       searchId,
       dealId,
@@ -1905,6 +1922,8 @@ export async function createEnergyContract(req: AuthRequest, res: Response) {
       jellyfishContractId,
       jellyfishReference,
       jellyfishStage,
+      commissionPerUnit,
+      averageCommission: jellyfishCommission ?? commissionPerUnit,
       documentUploaded,
       bankWarning,
       jellyfishError,

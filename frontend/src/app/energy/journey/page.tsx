@@ -522,6 +522,9 @@ function EnergyJourney() {
           mprn: mprn.replace(/\D/g, '') || undefined,
           energy: switchModalDeal.fuel || (fuelType === 'electricity' ? 'electricity' : 'gas'),
           estimatedAnnualUsage: (switchModalDeal.fuel || fuelType) === 'electricity' ? resolvedElecKwh : resolvedGasKwh,
+          commissionPerUnit: (switchModalDeal.fuel || fuelType) === 'electricity'
+            ? (switchModalDeal.elecUpliftPence ?? comparisonResults?.results?.volumeTier?.electricity?.ratePence)
+            : (switchModalDeal.gasUpliftPence ?? comparisonResults?.results?.volumeTier?.gas?.ratePence),
           startDate: startDateIso,
           supplierName: switchModalDeal.supplierName,
           planName: switchModalDeal.planName,

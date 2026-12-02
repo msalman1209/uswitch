@@ -151,7 +151,7 @@ class JellyfishService {
             usage: Math.round(usage),
             mpxn: String(params.mpxn).trim(),
             startDate: startDate,
-            commission: 1.0,
+            commission: params.commission !== undefined ? Number(params.commission) : 1.0,
             shortCode: process.env.JELLYFISH_SHORT_CODE || 'NEPOSOLT'
         };
         console.log(`[Jellyfish Medusa API] Sending POST /searches: ref=${ref}, fuel=${payload.energy}, usage=${payload.usage}, shortCode=${payload.shortCode}`);
@@ -417,6 +417,7 @@ class JellyfishService {
                 companyName: payload.companyName,
                 term: payload.term,
                 loa: payload.loaBase64,
+                ...(payload.commissionPerUnit !== undefined ? { commissionPerUnit: Number(payload.commissionPerUnit) } : {}),
                 products: payload.products,
                 test: payload.test ?? (process.env.JELLYFISH_TEST_MODE === 'true')
             })
