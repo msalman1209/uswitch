@@ -140,7 +140,8 @@ function EnergyJourney() {
   const [monthlyElecBill, setMonthlyElecBill] = useState('');
   const [monthlyGasBill, setMonthlyGasBill] = useState('');
   const [billError, setBillError] = useState('');
-  const [billEstimate, setBillEstimate] = useState<{ elec: number | null; gas: number | null } | null>(null);
+  const [billAccuracy, setBillAccuracy] = useState<'exact' | 'estimated'>('estimated');
+  const [billEstimate, setBillEstimate] = useState<{ elec: number | null; gas: number | null; accuracy: 'exact' | 'estimated' } | null>(null);
   const [mpan, setMpan] = useState('');
   const [mprn, setMprn] = useState('');
   const [showMeterInputs, setShowMeterInputs] = useState(false);
@@ -743,7 +744,7 @@ function EnergyJourney() {
     if (elecKwh !== null) setAnnualElecKwh(String(elecKwh));
     if (gasKwh !== null) setAnnualGasKwh(String(gasKwh));
     setUsageType('estimate');
-    setBillEstimate({ elec: elecKwh, gas: gasKwh });
+    setBillEstimate({ elec: elecKwh, gas: gasKwh, accuracy: billAccuracy });
     setBillError('');
     setStep(5);
   };
@@ -1157,6 +1158,41 @@ function EnergyJourney() {
                 <p>Tell us what you usually pay and we&apos;ll estimate your annual usage — no bill needed after this.</p>
               </div>
 
+              {/* Exact or estimated bill */}
+              <label className="form-label">Is this amount from your actual bill, or your best guess?</label>
+              <div style={{ display: 'flex', background: '#f1f5f9', padding: '4px', borderRadius: '999px', marginBottom: '24px' }}>
+                <button
+                  type="button"
+                  onClick={() => setBillAccuracy('exact')}
+                  style={{
+                    flex: 1,
+                    padding: '10px 16px',
+                    borderRadius: '999px',
+                    fontSize: '0.9rem',
+                    fontWeight: 700,
+                    background: billAccuracy === 'exact' ? '#00b050' : 'transparent',
+                    color: billAccuracy === 'exact' ? 'white' : '#64748b'
+                  }}
+                >
+                  Exact bill
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBillAccuracy('estimated')}
+                  style={{
+                    flex: 1,
+                    padding: '10px 16px',
+                    borderRadius: '999px',
+                    fontSize: '0.9rem',
+                    fontWeight: 700,
+                    background: billAccuracy === 'estimated' ? '#00b050' : 'transparent',
+                    color: billAccuracy === 'estimated' ? 'white' : '#64748b'
+                  }}
+                >
+                  Estimated bill
+                </button>
+              </div>
+
               <div style={{ display: 'grid', gridTemplateColumns: fuelType === 'both' ? '1fr 1fr' : '1fr', gap: '16px', marginBottom: '16px' }}>
                 {fuelType !== 'gas' && (
                   <div className="form-group">
@@ -1244,7 +1280,7 @@ function EnergyJourney() {
                 <p>{customerType === 'business' ? 'Select your business size or enter exact kWh from a recent energy bill.' : 'Select your home size or enter exact kWh from a recent energy bill.'}</p>
                 {billEstimate && (
                   <p style={{ fontSize: '0.85rem', color: '#008a00', fontWeight: 600, marginTop: '6px' }}>
-                    Estimated from your bill: {billEstimate.elec !== null && `~${billEstimate.elec.toLocaleString()} kWh electricity a year`}{billEstimate.elec !== null && billEstimate.gas !== null && ' / '}{billEstimate.gas !== null && `~${billEstimate.gas.toLocaleString()} kWh gas a year`}
+                    {billEstimate.accuracy === 'exact' ? 'Calculated from your exact bill:' : 'Estimated from your bill:'} {billEstimate.elec !== null && `~${billEstimate.elec.toLocaleString()} kWh electricity a year`}{billEstimate.elec !== null && billEstimate.gas !== null && ' / '}{billEstimate.gas !== null && `~${billEstimate.gas.toLocaleString()} kWh gas a year`}
                   </p>
                 )}
               </div>
