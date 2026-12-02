@@ -14,11 +14,11 @@ export default function Footer() {
             <p className="footer-desc">
               NexGen Power Solutions is an independent UK energy & utilities comparison broker helping homes and businesses save money on energy tariffs, smart meters, green power, and utility services.
             </p>
-            <div style={{ display: 'flex', gap: '12px', alignItems: 'center', marginTop: '8px' }}>
-              <div style={{ background: 'rgba(255,255,255,0.08)', padding: '6px 12px', borderRadius: '6px', fontSize: '0.8rem', color: '#00b050', fontWeight: '700' }}>
+            <div className="footer-badges">
+              <div className="footer-badge footer-badge-accent">
                 ✓ Ofgem Confidence Code Accredited
               </div>
-              <div style={{ background: 'rgba(255,255,255,0.08)', padding: '6px 12px', borderRadius: '6px', fontSize: '0.8rem', color: '#ffffff', fontWeight: '700' }}>
+              <div className="footer-badge">
                 ★ Trustpilot 4.8/5
               </div>
             </div>
@@ -75,7 +75,7 @@ export default function Footer() {
           <div>
             © {new Date().getFullYear()} NexGen Power Solutions Ltd. All rights reserved. Registered in England & Wales. Ofgem Confidence Code Accredited. Partnered with Jellyfish Energy.
           </div>
-          <div style={{ display: 'flex', gap: '16px' }}>
+          <div className="footer-bottom-links">
             <Link href="/privacy">Privacy Policy</Link>
             <Link href="/terms">Terms of Use</Link>
             <Link href="/accessibility">Accessibility</Link>
