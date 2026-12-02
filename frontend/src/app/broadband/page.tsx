@@ -53,11 +53,6 @@ export default function BroadbandLanding() {
                 Find superfast fibre & TV packages available at your exact postcode from BT, Sky, Virgin Media, Vodafone, and more.
               </p>
               
-              <div style={{ display: 'flex', gap: '20px', color: '#cbd5e1', fontSize: '0.9rem', fontWeight: 600 }}>
-                <span>✓ Seamless Switch</span>
-                <span>✓ No connection loss</span>
-                <span>✓ Free Setup Deals</span>
-              </div>
             </div>
 
             {/* Postcode Card */}
