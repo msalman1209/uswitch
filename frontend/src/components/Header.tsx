@@ -6,7 +6,7 @@ import { useRouter, usePathname } from 'next/navigation';
 import {
   Wifi, Zap, CreditCard, ChevronDown,
   User, LogOut, LayoutDashboard, Flame, Sun, Tv,
-  Home, Gauge, Sparkles, Menu, X, Shield
+  Home, Sparkles, Menu, X
 } from 'lucide-react';
 import { clearAuthSession, getStoredUser } from '@/lib/auth';
 
@@ -66,11 +66,6 @@ export default function Header() {
           <div className="top-bar-trust">
             <span className="trust-star">★ Trustpilot</span>
             <span>Rated 4.5/5 by over 20,000+ UK customers</span>
-          </div>
-          <div style={{ display: 'flex', gap: '16px', fontSize: '0.8rem' }}>
-            <Link href="/energy">Ofgem Accredited</Link>
-            <span>•</span>
-            <Link href="/broadband">Fast & Free Switching</Link>
           </div>
         </div>
       </div>
@@ -157,26 +152,6 @@ export default function Header() {
                   </div>
                 </div>
 
-                <div>
-                  <div className="mega-column-title">Free Tools</div>
-                  <div className="mega-link-list">
-                    <Link href="/broadband" className="mega-link-item">
-                      <div className="mega-icon-box"><Gauge size={16} /></div>
-                      <div className="mega-link-text">
-                        <span className="mega-link-title">Speed Test Tool</span>
-                        <span className="mega-link-desc">Check your current speed</span>
-                      </div>
-                    </Link>
-                  </div>
-                </div>
-
-                <div className="mega-promo-box">
-                  <div>
-                    <div className="mega-promo-title">Broadband Guarantee</div>
-                    <div className="mega-promo-desc">Switch seamlessly in under 5 minutes without losing connection.</div>
-                  </div>
-                  <Link href="/broadband" className="mega-promo-btn">Compare Broadband</Link>
-                </div>
               </div>
             </div>
 
@@ -245,25 +220,6 @@ export default function Header() {
                   </div>
                 </div>
 
-                <div>
-                  <div className="mega-column-title">Help & Advice</div>
-                  <div className="mega-link-list">
-                    <Link href="/energy" className="mega-link-item">
-                      <div className="mega-icon-box"><Gauge size={16} /></div>
-                      <div className="mega-link-text">
-                        <span className="mega-link-title">Smart Meters Guide</span>
-                      </div>
-                    </Link>
-                  </div>
-                </div>
-
-                <div className="mega-promo-box" style={{ background: 'linear-gradient(135deg, #00b050 0%, #008f40 100%)' }}>
-                  <div>
-                    <div className="mega-promo-title">NexTrack Energy App</div>
-                    <div className="mega-promo-desc">Track your hourly energy consumption and save up to £200 extra per year.</div>
-                  </div>
-                  <Link href="/dashboard?tab=utrack" className="mega-promo-btn" style={{ background: '#0a192f' }}>Launch NexTrack</Link>
-                </div>
               </div>
             </div>
 
@@ -324,13 +280,6 @@ export default function Header() {
                   </div>
                 </div>
 
-                <div className="mega-promo-box">
-                  <div>
-                    <div className="mega-promo-title">Lowest UK Rates</div>
-                    <div className="mega-promo-desc">Slash transaction fees from 0.29% + zero exit penalties.</div>
-                  </div>
-                  <Link href="/card-machines" className="mega-promo-btn">Compare Terminals</Link>
-                </div>
               </div>
             </div>
           </div>
