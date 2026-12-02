@@ -115,6 +115,10 @@ function EnergyJourney() {
   const [switchSubmitting, setSwitchSubmitting] = useState(false);
   const [switchSuccess, setSwitchSuccess] = useState<any | null>(null);
 
+  // Switch modal steps: 1 Review deal, 2 Your details, 3 Sign & confirm.
+  const [modalStep, setModalStep] = useState<1 | 2 | 3>(1);
+  const modalContentRef = useRef<HTMLDivElement | null>(null);
+
   // Email & Contact details for Switch & LOA dispatch (starts empty - populated from saved profile or user input)
   const [switchEmail, setSwitchEmail] = useState('');
   const [switchPhone, setSwitchPhone] = useState('');
@@ -186,6 +190,66 @@ function EnergyJourney() {
       window.clearTimeout(timer);
     };
   }, [step, loading]);
+
+  // Switch modal: scroll the modal itself to the top whenever its step
+  // changes, close it with Escape, and size the signature canvas when the
+  // Sign step mounts (the canvas is not in the DOM on earlier steps).
+  useEffect(() => {
+    modalContentRef.current?.scrollTo({ top: 0, behavior: 'auto' });
+    if (modalStep === 3 && signatureMode === 'draw') {
+      const timer = window.setTimeout(() => {
+        const canvas = canvasRef.current;
+        if (canvas) {
+          canvas.width = canvas.offsetWidth;
+          canvas.height = canvas.offsetHeight;
+        }
+      }, 50);
+      return () => window.clearTimeout(timer);
+    }
+    return undefined;
+  }, [modalStep, signatureMode]);
+
+  useEffect(() => {
+    if (!switchModalDeal) return undefined;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSwitchModalDeal(null);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [switchModalDeal]);
+
+  // Step 2 validation, using the same messages as the final submit, so the
+  // user is stopped on the details step instead of at the very end.
+  const validateModalDetails = () => {
+    const effectiveSignatory = customerType === 'business'
+      ? signatoryName.trim()
+      : `${resFirstName.trim()} ${resLastName.trim()}`.trim();
+    if (customerType === 'business' && !businessName.trim()) {
+      alert('Please enter your Trading / Business Name.');
+      return false;
+    }
+    if (!effectiveSignatory) {
+      alert(customerType === 'business'
+        ? 'Please enter Authorized Signatory Name.'
+        : 'Please enter your First Name and Last Name.');
+      return false;
+    }
+    if (!switchEmail || !switchEmail.includes('@')) {
+      alert('Please enter a valid customer email address to receive your supply contract & Letter of Authority (LOA).');
+      return false;
+    }
+    if (!switchPhone || switchPhone.trim().length < 6) {
+      alert('Please enter your contact phone number.');
+      return false;
+    }
+    const cleanSort = bankSortCode.replace(/\D/g, '');
+    const cleanAcc = bankAccountNumber.replace(/\D/g, '');
+    if ((cleanSort || cleanAcc) && (cleanSort.length !== 6 || cleanAcc.length !== 8)) {
+      alert('Direct Debit Sort Code must be 6 digits and Account Number must be 8 digits.');
+      return false;
+    }
+    return true;
+  };
 
   // Switch between Residential Home and Business Premises
   const handleToggleCustomerType = (type: 'residential' | 'business') => {
@@ -421,6 +485,7 @@ function EnergyJourney() {
   const openSwitchModal = (deal: any) => {
     setSwitchModalDeal(deal);
     setSwitchSuccess(null);
+    setModalStep(1);
     
     // Auto-fill from localStorage if not already entered by customer
     if (!switchEmail || !switchPhone || !signatoryName) {
@@ -461,6 +526,7 @@ function EnergyJourney() {
   const handleConfirmSwitch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!switchModalDeal) return;
+    if (modalStep !== 3) return; // Only the final step submits the form.
 
     const effectiveSignatory = customerType === 'business' 
       ? signatoryName.trim() 
@@ -1769,26 +1835,62 @@ function EnergyJourney() {
         {/* ========================================================================= */}
         {switchModalDeal && (
           <div className="modal-overlay" onClick={() => setSwitchModalDeal(null)}>
-            <div className="modal-content" style={{ maxWidth: '640px', maxHeight: '92vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-                <div>
-                  <h3 style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--brand-primary)', marginBottom: '4px' }}>
-                    Confirm Switch to {switchModalDeal.supplierName}
-                  </h3>
-                  <span style={{ fontSize: '0.8rem', color: '#64748b' }}>
-                    Regulated Energy Supply Contract & Letter of Authority (LOA)
-                  </span>
+            <div className="modal-content" ref={modalContentRef} style={{ maxWidth: '640px' }} onClick={(e) => e.stopPropagation()}>
+              <div className="modal-header-sticky">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}>
+                  <div>
+                    <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--brand-primary)', marginBottom: '4px' }}>
+                      {!switchSuccess && modalStep === 2
+                        ? 'Your details'
+                        : !switchSuccess && modalStep === 3
+                          ? 'Sign & confirm'
+                          : `Confirm Switch to ${switchModalDeal.supplierName}`}
+                    </h3>
+                    <span style={{ fontSize: '0.8rem', color: '#64748b' }}>
+                      {!switchSuccess && modalStep === 2
+                        ? `${switchModalDeal.supplierName} · ${switchModalDeal.planName} · £${switchModalDeal.costMonthly}/mo`
+                        : !switchSuccess && modalStep === 3
+                          ? 'Review what you are agreeing to, then sign'
+                          : 'Regulated Energy Supply Contract & Letter of Authority (LOA)'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSwitchModalDeal(null)}
+                    className="modal-close-btn"
+                    aria-label="Close"
+                  >
+                    <X size={24} />
+                  </button>
                 </div>
-                <button 
-                  onClick={() => setSwitchModalDeal(null)} 
-                  style={{ color: '#94a3b8', padding: '6px', background: 'transparent', border: 'none', cursor: 'pointer' }}
-                >
-                  <X size={24} />
-                </button>
+                {!switchSuccess && (
+                  <ol className="modal-step-indicator" aria-label="Switch progress">
+                    {([
+                      { n: 1 as const, label: 'Review deal' },
+                      { n: 2 as const, label: 'Your details' },
+                      { n: 3 as const, label: 'Sign & confirm' },
+                    ]).map((s) => (
+                      <li key={s.n} className={`modal-step ${modalStep === s.n ? 'active' : ''} ${modalStep > s.n ? 'completed' : ''}`}>
+                        <button
+                          type="button"
+                          className="modal-step-btn"
+                          disabled={modalStep <= s.n}
+                          onClick={() => setModalStep(s.n)}
+                          aria-current={modalStep === s.n ? 'step' : undefined}
+                        >
+                          <span className="modal-step-dot">{modalStep > s.n ? <Check size={14} strokeWidth={3} /> : s.n}</span>
+                          <span className="modal-step-label">{s.label}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ol>
+                )}
               </div>
 
               {!switchSuccess ? (
                 <form onSubmit={handleConfirmSwitch}>
+                  {modalStep === 1 && (
+                  <>
                   {/* Selected Plan Summary Banner */}
                   <div style={{ background: '#f0fdf4', border: '1.5px solid #bbf7d0', borderRadius: '14px', padding: '16px', marginBottom: '18px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
@@ -1797,6 +1899,7 @@ function EnergyJourney() {
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', color: '#15803d', flexWrap: 'wrap', gap: '8px' }}>
                       <span>Estimated Annual Savings: <strong>Save £{switchModalDeal.savingAnnual}/year</strong></span>
+                      {switchModalDeal.costAnnual ? (<span>Annual Cost: <strong>£{switchModalDeal.costAnnual}/year</strong></span>) : null}
                       <span>Contract Term: <strong>{switchModalDeal.contractLength ? `${switchModalDeal.contractLength} Months` : 'Variable'} {switchModalDeal.fixed === false ? '' : 'Fixed'}</strong></span>
                     </div>
                     {(() => {
@@ -1842,7 +1945,11 @@ function EnergyJourney() {
                       );
                     })()}
                   </div>
-
+                  </>
+                  )}
+                  {modalStep === 2 && (
+                  <>
+                  <h4 className="modal-section-title">Supply address</h4>
                   {/* Supply Address */}
                   <div className="form-group" style={{ marginBottom: '14px' }}>
                     <label className="form-label" style={{ fontSize: '0.85rem' }}>Supply Address</label>
@@ -1855,10 +1962,11 @@ function EnergyJourney() {
                     />
                   </div>
 
+                  <h4 className="modal-section-title">About you</h4>
                   {/* Business or Residential Details */}
                   {customerType === 'business' ? (
                     <>
-                      <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '12px', marginBottom: '14px' }}>
+                      <div className="modal-form-grid" style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '12px', marginBottom: '14px' }}>
                         <div className="form-group" style={{ marginBottom: 0 }}>
                           <label className="form-label" style={{ fontSize: '0.85rem' }}>Trading / Business Name *</label>
                           <input 
@@ -1882,7 +1990,7 @@ function EnergyJourney() {
                         </div>
                       </div>
 
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '14px' }}>
+                      <div className="modal-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '14px' }}>
                         <div className="form-group" style={{ marginBottom: 0 }}>
                           <label className="form-label" style={{ fontSize: '0.85rem' }}>Authorized Signatory Name *</label>
                           <input 
@@ -1911,7 +2019,7 @@ function EnergyJourney() {
                       </div>
                     </>
                   ) : (
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '14px' }}>
+                    <div className="modal-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '14px' }}>
                       <div className="form-group" style={{ marginBottom: 0 }}>
                         <label className="form-label" style={{ fontSize: '0.85rem' }}>First Name *</label>
                         <input 
@@ -1947,8 +2055,9 @@ function EnergyJourney() {
                     </div>
                   )}
 
+                  <h4 className="modal-section-title">Contact details</h4>
                   {/* Mandatory Customer Email & Phone */}
-                  <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: '12px', marginBottom: '16px' }}>
+                  <div className="modal-form-grid" style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: '12px', marginBottom: '16px' }}>
                     <div className="form-group" style={{ marginBottom: 0 }}>
                       <label className="form-label" style={{ fontSize: '0.85rem' }}>
                         Customer Email (for LOA & Contract) *
@@ -1987,8 +2096,9 @@ function EnergyJourney() {
                       </div>
                     </div>
 
+                  <h4 className="modal-section-title">Contract details</h4>
                   {/* Title, Business Type & Supply Start Date */}
-                  <div style={{ display: 'grid', gridTemplateColumns: customerType === 'business' ? '0.8fr 1.2fr 1fr' : '0.8fr 1.2fr', gap: '12px', marginBottom: '16px' }}>
+                  <div className="modal-form-grid" style={{ display: 'grid', gridTemplateColumns: customerType === 'business' ? '0.8fr 1.2fr 1fr' : '0.8fr 1.2fr', gap: '12px', marginBottom: '16px' }}>
                     <div className="form-group" style={{ marginBottom: 0 }}>
                       <label className="form-label" style={{ fontSize: '0.85rem' }}>Title *</label>
                       <select
@@ -2032,6 +2142,7 @@ function EnergyJourney() {
                     </div>
                   </div>
 
+                  <h4 className="modal-section-title">Payment</h4>
                   {/* Direct Debit Bank Details (Jellyfish Dynamic Contracts API) */}
                   <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '12px', padding: '14px', marginBottom: '16px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '6px' }}>
@@ -2040,7 +2151,7 @@ function EnergyJourney() {
                       </span>
                       <span style={{ fontSize: '0.72rem', color: '#64748b' }}>UK Modulus Checked</span>
                     </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.9fr 1fr', gap: '10px' }}>
+                    <div className="modal-form-grid" style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.9fr 1fr', gap: '10px' }}>
                       <input
                         type="text"
                         className="form-control"
@@ -2066,7 +2177,20 @@ function EnergyJourney() {
                       />
                     </div>
                   </div>
-
+                  </>
+                  )}
+                  {modalStep === 3 && (
+                  <>
+                  <h4 className="modal-section-title">What you are agreeing to</h4>
+                  <div className="modal-summary">
+                    <p style={{ margin: 0, fontSize: '0.9rem', lineHeight: 1.55, color: '#334155' }}>
+                      You are switching your {switchModalDeal.fuel === 'electricity' ? 'electricity' : switchModalDeal.fuel === 'gas' ? 'gas' : 'energy'} supply to <strong>{switchModalDeal.supplierName}</strong> on <strong>{switchModalDeal.planName}</strong> at <strong>£{switchModalDeal.costMonthly}/month</strong>
+                      {switchModalDeal.contractLength ? (<> for <strong>{switchModalDeal.contractLength} months</strong></>) : null}
+                      {switchModalDeal.savingAnnual ? (<>, saving an estimated <strong>£{switchModalDeal.savingAnnual}/year</strong></>) : null}.
+                      NexGen Power Solutions will act on your behalf under a Letter of Authority, and your Direct Debit is covered by the Direct Debit Guarantee. Your supply will not be interrupted by the switch.
+                    </p>
+                  </div>
+                  <h4 className="modal-section-title">Supporting document (optional)</h4>
                   {/* Optional Signed Contract PDF Upload (auto-generated if skipped) */}
                   <div style={{ background: '#f8fafc', border: '1px dashed #94a3b8', borderRadius: '12px', padding: '12px 14px', marginBottom: '16px' }}>
                     <label style={{ display: 'block', fontSize: '0.83rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
@@ -2100,6 +2224,7 @@ function EnergyJourney() {
                     </span>
                   </div>
 
+                  <h4 className="modal-section-title">Terms &amp; agreements</h4>
                   {/* LETTER OF AUTHORITY (LOA) & POLICY ACCORDION */}
                   <div className="policy-accordion">
                     {/* Item 1: Letter of Authority (LOA) */}
@@ -2184,6 +2309,7 @@ function EnergyJourney() {
                     )}
                   </div>
 
+                  <h4 className="modal-section-title">Your confirmation</h4>
                   {/* Mandatory Regulatory Checkboxes */}
                   <div style={{ marginBottom: '18px' }}>
                     <label className="policy-checkbox-label">
@@ -2223,6 +2349,7 @@ function EnergyJourney() {
                     </label>
                   </div>
 
+                  <h4 className="modal-section-title">Your signature</h4>
                   {/* INTERACTIVE DIGITAL SIGNATURE PAD */}
                   <div style={{ marginBottom: '18px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
@@ -2313,28 +2440,76 @@ function EnergyJourney() {
                       Legally binding digital signature under the UK Electronic Communications Act 2000 & eIDAS Regulation.
                     </div>
                   </div>
+                  </>
+                  )}
 
-                  {/* Action Buttons */}
+                  {/* Step actions — Back + one primary action per step, with the
+                      price repeated on the final step so the cost is visible
+                      when the user signs. */}
                   <div className="modal-actions-sticky">
-                    <button 
-                      type="button" 
-                      onClick={() => setSwitchModalDeal(null)} 
-                      className="btn-outline"
-                    >
-                      Cancel
-                    </button>
-                    <button 
-                      type="submit" 
-                      className="btn-primary"
-                      disabled={switchSubmitting}
-                      style={{ padding: '12px 28px', fontSize: '0.95rem' }}
-                    >
-                      {switchSubmitting ? (
-                        <>Registering Contract...</>
-                      ) : (
-                        <>Sign & Submit Energy Switch →</>
-                      )}
-                    </button>
+                    {modalStep === 1 ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setSwitchModalDeal(null)}
+                          className="btn-outline"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setModalStep(2)}
+                          className="btn-primary"
+                          style={{ padding: '12px 28px', fontSize: '0.95rem' }}
+                        >
+                          Continue to your details →
+                        </button>
+                      </>
+                    ) : modalStep === 2 ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setModalStep(1)}
+                          className="btn-outline"
+                        >
+                          ← Back
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => { if (validateModalDetails()) setModalStep(3); }}
+                          className="btn-primary"
+                          style={{ padding: '12px 28px', fontSize: '0.95rem' }}
+                        >
+                          Continue to sign &amp; confirm →
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setModalStep(2)}
+                          className="btn-outline"
+                        >
+                          ← Back
+                        </button>
+                        <span className="modal-footer-price">
+                          £{switchModalDeal.costMonthly}/mo
+                          {switchModalDeal.savingAnnual ? ` · Save £${switchModalDeal.savingAnnual}/yr` : ''}
+                        </span>
+                        <button
+                          type="submit"
+                          className="btn-primary"
+                          disabled={switchSubmitting}
+                          style={{ padding: '12px 28px', fontSize: '0.95rem' }}
+                        >
+                          {switchSubmitting ? (
+                            <>Registering Contract...</>
+                          ) : (
+                            <>Sign &amp; Submit Energy Switch →</>
+                          )}
+                        </button>
+                      </>
+                    )}
                   </div>
                 </form>
               ) : (
