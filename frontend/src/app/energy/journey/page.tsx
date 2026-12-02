@@ -754,7 +754,7 @@ function EnergyJourney() {
                   </div>
                 )}
                 <h2>Which fuel do you want to compare?</h2>
-                <p>UK households save the most money by switching both gas and electricity together with a single supplier.</p>
+                <p>{customerType === 'business' ? 'UK businesses save the most money by switching both gas and electricity together with a single supplier.' : 'UK households save the most money by switching both gas and electricity together with a single supplier.'}</p>
               </div>
 
               <div className="wizard-options-grid">
@@ -1074,7 +1074,7 @@ function EnergyJourney() {
             <div className="wizard-card">
               <div className="wizard-header">
                 <h2>How much energy do you use?</h2>
-                <p>Select your home size or enter exact kWh from a recent energy bill.</p>
+                <p>{customerType === 'business' ? 'Select your business size or enter exact kWh from a recent energy bill.' : 'Select your home size or enter exact kWh from a recent energy bill.'}</p>
               </div>
 
               {/* Estimation Mode Toggle */}
@@ -1092,7 +1092,7 @@ function EnergyJourney() {
                     color: usageType === 'estimate' ? 'white' : '#64748b'
                   }}
                 >
-                  Estimate by Home Size
+                  {customerType === 'business' ? 'Estimate by Business Size' : 'Estimate by Home Size'}
                 </button>
                 <button
                   type="button"
@@ -1243,7 +1243,7 @@ function EnergyJourney() {
                         placeholder="e.g. 2900"
                       />
                       <span style={{ fontSize: '0.8rem', color: '#64748b', marginTop: '4px', display: 'block' }}>
-                        Medium home default: 2,900 kWh
+                        {customerType === 'business' ? 'Medium business default: 30,000 kWh' : 'Medium home default: 2,900 kWh'}
                       </span>
                     </div>
                   )}
@@ -1259,7 +1259,7 @@ function EnergyJourney() {
                         placeholder="e.g. 11500"
                       />
                       <span style={{ fontSize: '0.8rem', color: '#64748b', marginTop: '4px', display: 'block' }}>
-                        Medium home default: 11,500 kWh
+                        {customerType === 'business' ? 'Medium business default: 75,000 kWh' : 'Medium home default: 11,500 kWh'}
                       </span>
                     </div>
                   )}
