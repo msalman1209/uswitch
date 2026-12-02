@@ -1531,6 +1531,49 @@ select.form-control {
   transition: width 0.35s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* Loading spinner and indeterminate loading bar.
+   globals.css has no Tailwind import, so the Tailwind animate-spin
+   class used in the code does nothing on its own — these own keyframes
+   make the spinner and the loading bar actually move. */
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-spin {
+  animation: spin 1s linear infinite;
+}
+
+/* Indeterminate bar, used only on the Compare loading card.
+   Step 1-4 bars keep their fixed widths and are not affected. */
+.wizard-progress-bar.is-loading {
+  width: 40%;
+  animation: loading-bar-slide 1.2s ease-in-out infinite;
+}
+
+@keyframes loading-bar-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(250%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-spin,
+  .wizard-progress-bar.is-loading {
+    animation: none;
+  }
+  .wizard-progress-bar.is-loading {
+    width: 80%;
+  }
+}
+
 .wizard-header {
   margin-bottom: 28px;
 }
