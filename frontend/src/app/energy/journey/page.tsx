@@ -907,7 +907,7 @@ function EnergyJourney() {
                     <input
                       type="text"
                       className="form-control"
-                      placeholder="e.g. So Energy, Utility Warehouse, Ecotricity, Outfox the Market"
+                      placeholder="e.g. So Energy, Utility Warehouse, Ecotricity, Yu Energy ..."
                       value={customPrimarySupplier}
                       onChange={(e) => {
                         const val = e.target.value;
