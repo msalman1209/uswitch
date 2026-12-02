@@ -343,7 +343,7 @@ function EnergyJourney() {
   };
 
   // Stepper definition (address is already selected on the landing page)
-  const STEP_TITLES = ['Fuel', 'Supplier', 'Payment', 'Usage', 'Tariffs'];
+  const STEP_TITLES = ['Fuel', 'Supplier', 'Billing', 'Usage', 'Tariffs'];
 
   // Handle Postcode update
   const handleSavePostcode = (e: React.FormEvent) => {
@@ -907,7 +907,7 @@ function EnergyJourney() {
                     <input
                       type="text"
                       className="form-control"
-                      placeholder="e.g. So Energy, Utility Warehouse, Ecotricity, Yu Energy ..."
+                      placeholder="e.g. So Energy, Utility Warehouse, Ecotricity, Outfox the Market"
                       value={customPrimarySupplier}
                       onChange={(e) => {
                         const val = e.target.value;
