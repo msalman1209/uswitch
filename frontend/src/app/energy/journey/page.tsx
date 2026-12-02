@@ -38,7 +38,7 @@ const BILL_RATES = {
     gas: { unitRatePence: 6.5, standingChargePencePerDay: 30, vat: 0.05 },
   },
   business: {
-    elec: { unitRatePence: 28, standingChargePencePerDay: 65, vat: 0.20 },
+    elec: { unitRatePence: 30, standingChargePencePerDay: 45, vat: 0.20 },
     gas: { unitRatePence: 8, standingChargePencePerDay: 35, vat: 0.20 },
   },
 } as const;
@@ -1240,7 +1240,7 @@ function EnergyJourney() {
 
               <p style={{ fontSize: '0.82rem', color: '#64748b', margin: '0 0 20px' }}>
                 {customerType === 'business'
-                  ? 'Estimated using UK average business rates — electricity 28p/kWh + 65p/day standing charge, gas 8p/kWh + 35p/day standing charge, plus 20% VAT.'
+                  ? 'Estimated using UK average business rates — electricity 30p/kWh + 45p/day standing charge, gas 8p/kWh + 35p/day standing charge, plus 20% VAT.'
                   : 'Estimated using UK average rates — electricity 25p/kWh + 55p/day standing charge, gas 6.5p/kWh + 30p/day standing charge, plus 5% VAT.'}
               </p>
 
