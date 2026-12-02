@@ -168,6 +168,11 @@ function EnergyJourney() {
     }
   }, []);
 
+  // Scroll to top on every step change (and on mount) so each step starts at the top
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [step]);
+
   // Switch between Residential Home and Business Premises
   const handleToggleCustomerType = (type: 'residential' | 'business') => {
     setCustomerType(type);
@@ -600,19 +605,6 @@ function EnergyJourney() {
         {/* TOP TRUST & PROGRESS HEADER */}
         {step < 5 && (
           <div className="stepper-container">
-            {/* Trust Pill Bar */}
-            <div style={{ display: 'flex', justifyContent: 'center', gap: '24px', marginBottom: '24px', flexWrap: 'wrap' }}>
-              <span style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', color: '#166534', background: '#dcfce7', padding: '6px 16px', borderRadius: '999px', fontWeight: 600 }}>
-                <CheckCircle2 size={16} /> 100% Free & Impartial
-              </span>
-              <span style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', color: '#0369a1', background: '#e0f2fe', padding: '6px 16px', borderRadius: '999px', fontWeight: 600 }}>
-                <ShieldCheck size={16} /> Energy Switch Guarantee
-              </span>
-              <span style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', color: '#7c3aed', background: '#f3e8ff', padding: '6px 16px', borderRadius: '999px', fontWeight: 600 }}>
-                <Sparkles size={16} /> Jellyfish Medusa API Integrated
-              </span>
-            </div>
-
             {/* Stepper Bar */}
             <div className="stepper-steps">
               <div 
@@ -1432,57 +1424,6 @@ function EnergyJourney() {
                 >
                   Edit Answers
                 </button>
-              </div>
-            </div>
-
-            {/* OFGEM TPI VOLUME PRICING TIERS TRANSPARENCY BANNER */}
-            <div className="volume-tier-section">
-              <div className="volume-tier-header">
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    <ShieldCheck size={20} style={{ color: '#00b050' }} />
-                    <span style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--brand-primary)' }}>
-                      Consumption-Based Volume Pricing Tiers (Electricity & Gas)
-                    </span>
-                    <span style={{ background: '#e0f2fe', color: '#0369a1', fontSize: '0.75rem', fontWeight: 700, padding: '3px 8px', borderRadius: '6px' }}>
-                      Ofgem TPI Transparent Schedule
-                    </span>
-                  </div>
-                  <p style={{ fontSize: '0.825rem', color: '#64748b', marginTop: '4px', marginBottom: 0 }}>
-                    Third Party Intermediary (TPI) uplifts are automatically applied to the base supplier unit rates based on your annual consumption:
-                  </p>
-                </div>
-                {comparisonResults.results?.volumeTier && (
-                  <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', padding: '8px 16px', borderRadius: '12px', fontSize: '0.85rem', color: '#166534', fontWeight: 700 }}>
-                    Annual Intermediary Commission: £{(comparisonResults.results.volumeTier.totalBrokerFeeAnnual || comparisonResults.results.volumeTier.totalAnnualBrokerFee)?.toLocaleString()}/yr (£{(comparisonResults.results.volumeTier.totalBrokerFeeMonthly || comparisonResults.results.volumeTier.totalMonthlyBrokerFee)}/mo)
-                  </div>
-                )}
-              </div>
-
-              <div className="volume-tier-grid">
-                {[
-                  { range: '01 to 10k kWh', rate: '3p / kWh', name: 'Tier 1 (Micro / Low)', elecActive: (Number(annualElecKwh) || 0) <= 10000, gasActive: (Number(annualGasKwh) || 0) <= 10000 },
-                  { range: '10k to 40k kWh', rate: '2p / kWh', name: 'Tier 2 (Small SME)', elecActive: (Number(annualElecKwh) || 0) > 10000 && (Number(annualElecKwh) || 0) <= 40000, gasActive: (Number(annualGasKwh) || 0) > 10000 && (Number(annualGasKwh) || 0) <= 40000 },
-                  { range: '40k to 70k kWh', rate: '1.5p / kWh', name: 'Tier 3 (Medium SME)', elecActive: (Number(annualElecKwh) || 0) > 40000 && (Number(annualElecKwh) || 0) <= 70000, gasActive: (Number(annualGasKwh) || 0) > 40000 && (Number(annualGasKwh) || 0) <= 70000 },
-                  { range: '70k to above', rate: '1p / kWh', name: 'Tier 4 (Large / Scale)', elecActive: (Number(annualElecKwh) || 0) > 70000, gasActive: (Number(annualGasKwh) || 0) > 70000 },
-                ].map((tier, idx) => {
-                  const isElecActive = tier.elecActive;
-                  const isGasActive = tier.gasActive && fuelType !== 'electricity';
-                  const isActive = isElecActive || isGasActive;
-
-                  return (
-                    <div key={idx} className={`volume-tier-card ${isActive ? 'active-tier' : ''}`}>
-                      {isActive && (
-                        <span className="volume-tier-badge">
-                          {isElecActive && isGasActive ? '⚡ Elec & Gas Active' : isElecActive ? '⚡ Elec Active' : '🔥 Gas Active'}
-                        </span>
-                      )}
-                      <span className="volume-tier-range">{tier.range}</span>
-                      <span className="volume-tier-rate">{tier.rate}</span>
-                      <span className="volume-tier-sub">{tier.name}</span>
-                    </div>
-                  );
-                })}
               </div>
             </div>
 
