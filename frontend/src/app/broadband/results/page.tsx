@@ -30,6 +30,7 @@ function BroadbandResults() {
   const [maxContractLength, setMaxContractLength] = useState<number>(24);
 
   useEffect(() => {
+    window.scrollTo(0, 0);
     async function fetchBroadbandDeals() {
       try {
         const response = await fetch(`${API_BASE}/comparisons/broadband`, {
