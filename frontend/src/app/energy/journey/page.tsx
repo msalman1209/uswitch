@@ -1378,9 +1378,6 @@ function EnergyJourney() {
                     {fuelType !== 'electricity' && `${Number(annualGasKwh || 0).toLocaleString()} kWh Gas`}
                   </span>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#00b050', fontWeight: 700, fontSize: '0.9rem' }}>
-                  <Check size={18} /> Jellyfish Live API Ready
-                </div>
               </div>
 
               <div className="wizard-actions">
