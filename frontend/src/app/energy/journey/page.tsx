@@ -168,10 +168,24 @@ function EnergyJourney() {
     }
   }, []);
 
-  // Scroll to top on every step change (and on mount) so each step starts at the top
+  // Scroll to top on every step change, when loading starts, and when
+  // results arrive (and on mount) so each screen starts at the top.
+  // The rAF + timeout re-scroll after paint, so the results list cannot
+  // land mid-page when the new content renders.
+  const scrollToTop = () => {
+    window.scrollTo(0, 0);
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  };
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  }, [step]);
+    scrollToTop();
+    const raf = requestAnimationFrame(() => scrollToTop());
+    const timer = window.setTimeout(scrollToTop, 0);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+    };
+  }, [step, loading]);
 
   // Switch between Residential Home and Business Premises
   const handleToggleCustomerType = (type: 'residential' | 'business') => {
@@ -288,6 +302,11 @@ function EnergyJourney() {
     }
     setUsageEmailError('');
     setLoading(true);
+    // The user clicks "Run Comparison" at the bottom of the long Step 4
+    // form, so scroll now — the loading card renders at the top of the
+    // page and would otherwise be off-screen until the step changes.
+    window.scrollTo(0, 0);
+    document.documentElement.scrollTop = 0;
     try {
       const payload = {
         postcode,
@@ -648,7 +667,7 @@ function EnergyJourney() {
               </p>
               <div style={{ maxWidth: '320px', margin: '0 auto' }}>
                 <div className="wizard-progress">
-                  <div className="wizard-progress-bar" style={{ width: '80%' }}></div>
+                  <div className="wizard-progress-bar is-loading"></div>
                 </div>
               </div>
             </div>
@@ -1390,9 +1409,6 @@ function EnergyJourney() {
             <div className="results-header-summary">
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
-                  <span style={{ background: '#dcfce7', color: '#166534', padding: '4px 12px', borderRadius: '999px', fontSize: '0.8rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                    <CheckCircle2 size={14} /> Live Medusa API Search
-                  </span>
                   <span style={{ color: '#64748b', fontSize: '0.85rem' }}>
                     Postcode: <strong>{postcode}</strong>
                   </span>
