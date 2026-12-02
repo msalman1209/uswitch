@@ -233,7 +233,7 @@ export default function HomePage() {
       </section>
 
       {/* Featured Deals Teaser Section */}
-      <section className="section-padding" style={{ background: '#f1f5f9' }}>
+      <section className="section-padding deals-section">
         <div className="container">
           <div className="section-header">
             <span className="section-tag">Popular Deals</span>
@@ -286,14 +286,14 @@ export default function HomePage() {
       {/* Trust & Provider Logos */}
       <section className="section-padding">
         <div className="container" style={{ textAlign: 'center' }}>
-          <h3 style={{ marginBottom: '32px', color: 'var(--text-muted)', fontSize: '1.1rem', fontWeight: 600 }}>
-            COMPARE LEADING UK PROVIDERS IN ONE PLACE
+          <h3 className="trust-logos-title">
+            Compare leading UK providers in one place
           </h3>
-          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: '40px', opacity: 0.8 }}>
-            <span style={{ fontSize: '1.5rem', fontWeight: 900, color: '#001080' }}>VIRGIN MEDIA</span>
-            <span style={{ fontSize: '1.5rem', fontWeight: 900, color: '#0072c6' }}>SKY</span>
-            <span style={{ fontSize: '1.5rem', fontWeight: 900, color: '#5514b4' }}>BT FIBRE</span>
-            <span style={{ fontSize: '1.5rem', fontWeight: 900, color: '#10b981' }}>OCTOPUS ENERGY</span>
+          <div className="trust-logos">
+            <span className="trust-logo-item" style={{ color: '#001080' }}>VIRGIN MEDIA</span>
+            <span className="trust-logo-item" style={{ color: '#0072c6' }}>SKY</span>
+            <span className="trust-logo-item" style={{ color: '#5514b4' }}>BT FIBRE</span>
+            <span className="trust-logo-item" style={{ color: '#10b981' }}>OCTOPUS ENERGY</span>
           </div>
         </div>
       </section>
@@ -306,42 +306,27 @@ export default function HomePage() {
             <h2>Frequently Asked Questions</h2>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          <div className="faq-list">
             {faqs.map((faq, index) => (
-              <div 
-                key={index}
-                style={{ 
-                  border: '1px solid var(--border-color)', 
-                  borderRadius: 'var(--radius-md)', 
-                  overflow: 'hidden',
-                  background: 'var(--bg-card)'
-                }}
-              >
+              <div key={index} className="faq-item">
                 <button
+                  type="button"
                   onClick={() => setOpenFaq(openFaq === index ? null : index)}
-                  style={{
-                    width: '100%',
-                    padding: '20px 24px',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    fontWeight: 700,
-                    fontSize: '1.05rem',
-                    color: 'var(--brand-primary)',
-                    textAlign: 'left'
-                  }}
+                  className="faq-button"
+                  aria-expanded={openFaq === index}
                 >
                   {faq.q}
-                  <ChevronRight 
-                    size={20} 
-                    style={{ 
+                  <ChevronRight
+                    size={20}
+                    style={{
                       transform: openFaq === index ? 'rotate(90deg)' : 'rotate(0deg)',
-                      transition: 'transform 0.2s ease'
-                    }} 
+                      transition: 'transform 0.2s ease',
+                      flexShrink: 0
+                    }}
                   />
                 </button>
                 {openFaq === index && (
-                  <div style={{ padding: '0 24px 20px', color: 'var(--text-muted)', fontSize: '0.95rem', lineHeight: '1.6' }}>
+                  <div className="faq-answer">
                     {faq.a}
                   </div>
                 )}
