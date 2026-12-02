@@ -5,7 +5,7 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import { 
   Zap, Flame, ChevronRight, ChevronLeft, Building, CreditCard, 
   Leaf, Check, ShieldCheck, ArrowRight, Home,
-  Sparkles, Star, Search, RefreshCw, X, FileText, CheckCircle2, MapPin, Plus,
+  Sparkles, Search, RefreshCw, X, FileText, CheckCircle2, MapPin, Plus,
   PenTool, Type, Download, ChevronDown, ChevronUp, Mail, Phone, Lock, Info, CheckCircle
 } from 'lucide-react';
 
@@ -624,6 +624,7 @@ function EnergyJourney() {
         {/* TOP TRUST & PROGRESS HEADER */}
         {step < 5 && (
           <div className="stepper-container">
+            <div className="step-count">Step {step} of 5 · {STEP_TITLES[step - 1]}</div>
             {/* Stepper Bar */}
             <div className="stepper-steps">
               <div 
@@ -680,10 +681,6 @@ function EnergyJourney() {
         {!loading && step === 1 && (
           <div className="wizard-layout">
             <div className="wizard-card">
-              <div className="wizard-progress">
-                <div className="wizard-progress-bar" style={{ width: '20%' }}></div>
-              </div>
-
               <div className="wizard-header">
                 {(selectedAddress || postcode) && (
                   <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#e6f7ec', color: '#008a00', fontSize: '0.82rem', fontWeight: 700, padding: '5px 12px', borderRadius: '999px', border: '1px solid #bbf7d0', marginBottom: '12px' }}>
@@ -758,10 +755,6 @@ function EnergyJourney() {
         {!loading && step === 2 && (
           <div className="wizard-layout">
             <div className="wizard-card">
-              <div className="wizard-progress">
-                <div className="wizard-progress-bar" style={{ width: '45%' }}></div>
-              </div>
-
               <div className="wizard-header">
                 <h2>Who currently supplies your energy?</h2>
                 <p>Choose your current energy provider so we can compare prices against your existing tariff.</p>
@@ -819,7 +812,6 @@ function EnergyJourney() {
                       >
                         <div style={{ width: '12px', height: '12px', borderRadius: '50%', background: s.color }}></div>
                         <span className="supplier-card-badge">{s.name}</span>
-                        <span style={{ fontSize: '0.725rem', color: '#64748b' }}>{s.tag}</span>
                       </div>
                     );
                   })}
@@ -884,8 +876,7 @@ function EnergyJourney() {
                         >
                           <div style={{ width: '12px', height: '12px', borderRadius: '50%', background: s.color }}></div>
                           <span className="supplier-card-badge">{s.name}</span>
-                          <span style={{ fontSize: '0.725rem', color: '#64748b' }}>{s.tag}</span>
-                        </div>
+                          </div>
                       );
                     })}
                     <div
@@ -947,10 +938,6 @@ function EnergyJourney() {
         {!loading && step === 3 && (
           <div className="wizard-layout">
             <div className="wizard-card">
-              <div className="wizard-progress">
-                <div className="wizard-progress-bar" style={{ width: '70%' }}></div>
-              </div>
-
               <div className="wizard-header">
                 <h2>How do you pay for your energy?</h2>
                 <p>Paying by Direct Debit unlocks the cheapest fixed energy tariffs on the UK market.</p>
@@ -1019,10 +1006,6 @@ function EnergyJourney() {
         {!loading && step === 4 && (
           <div className="wizard-layout">
             <div className="wizard-card">
-              <div className="wizard-progress">
-                <div className="wizard-progress-bar" style={{ width: '95%' }}></div>
-              </div>
-
               <div className="wizard-header">
                 <h2>How much energy do you use?</h2>
                 <p>Select your home size or enter exact kWh from a recent energy bill.</p>
@@ -1274,7 +1257,7 @@ function EnergyJourney() {
               }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                   <div style={{ fontSize: '0.84rem', color: '#334155' }}>
-                    <strong>No MPAN/MPRN required:</strong> Fetching live Jellyfish tariffs automatically for <strong>{postcode}</strong>{selectedAddress ? ` (${selectedAddress})` : ''}.
+                    No meter numbers needed — we’ll find tariffs for <strong>{postcode}</strong>.
                   </div>
                   <button
                     type="button"
@@ -1446,22 +1429,6 @@ function EnergyJourney() {
               {/* SIDEBAR FILTERS */}
               <aside className="sidebar-filters">
                 <div className="filter-section">
-                  <span className="filter-title">Contract Length</span>
-                  <select
-                    className="form-control"
-                    value={String(selectedTerm)}
-                    onChange={(e) => setSelectedTerm(e.target.value === 'all' ? 'all' : Number(e.target.value))}
-                  >
-                    <option value="all">All Contract Terms (3–36M)</option>
-                    <option value="36">36 Months (3 Years)</option>
-                    <option value="24">24 Months (2 Years)</option>
-                    <option value="12">12 Months (1 Year)</option>
-                    <option value="6">6 Months</option>
-                    <option value="3">3 Months</option>
-                  </select>
-                </div>
-
-                <div className="filter-section">
                   <span className="filter-title">Sort By</span>
                   <select 
                     className="form-control"
@@ -1503,14 +1470,6 @@ function EnergyJourney() {
                   </label>
                 </div>
 
-                <div className="filter-section" style={{ border: 'none' }}>
-                  <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '12px', padding: '14px', color: '#166534', fontSize: '0.825rem', lineHeight: '1.5' }}>
-                    <div style={{ fontWeight: 700, marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <ShieldCheck size={16} /> Energy Switch Guarantee
-                    </div>
-                    Switches complete reliably within 5 working days with no interruptions to supply.
-                  </div>
-                </div>
               </aside>
 
               {/* DEALS LIST */}
@@ -1640,7 +1599,6 @@ function EnergyJourney() {
                     const isDurationGrouped = sortOption === 'term_desc' || sortOption === 'term_asc';
                     const prevDeal = index > 0 ? sortedDeals[index - 1] : null;
                     const isNewTermGroup = isDurationGrouped && (!prevDeal || Number(prevDeal.contractLength) !== Number(deal.contractLength));
-                    const isNewFuelInTerm = isDurationGrouped && (!prevDeal || Number(prevDeal.contractLength) !== Number(deal.contractLength) || prevDeal.fuel !== deal.fuel);
 
                     return (
                       <React.Fragment key={`${deal.id}-${index}`}>
@@ -1662,26 +1620,6 @@ function EnergyJourney() {
                             <span style={{ fontSize: '0.78rem', fontWeight: 600, color: '#cbd5e1' }}>
                               {sortedDeals.filter((d) => Number(d.contractLength) === Number(deal.contractLength)).length} tariffs
                             </span>
-                          </div>
-                        )}
-                        {isNewFuelInTerm && deal.fuel && (
-                          <div style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '6px',
-                            fontSize: '0.78rem',
-                            fontWeight: 800,
-                            color: deal.fuel === 'gas' ? '#9a3412' : '#075985',
-                            background: deal.fuel === 'gas' ? '#ffedd5' : '#e0f2fe',
-                            border: `1px solid ${deal.fuel === 'gas' ? '#fdba74' : '#7dd3fc'}`,
-                            padding: '4px 12px',
-                            borderRadius: '999px',
-                            marginTop: '4px',
-                            marginBottom: '4px',
-                            alignSelf: 'flex-start'
-                          }}>
-                            {deal.fuel === 'gas' ? <Flame size={13} /> : <Zap size={13} />}
-                            {deal.contractLength ? `${deal.contractLength}M ` : ''}{deal.fuel === 'gas' ? 'Gas Packages' : 'Electricity Packages'}
                           </div>
                         )}
                       <div className="deal-card">
@@ -1707,19 +1645,9 @@ function EnergyJourney() {
                                 {deal.fuel}
                               </span>
                             )}
-                            {deal.rating !== null && deal.rating !== undefined && (
-                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.75rem', fontWeight: 700, color: '#b45309', background: '#fef3c7', padding: '3px 8px', borderRadius: '999px' }}>
-                                <Star size={12} fill="#b45309" /> {deal.rating}
-                              </span>
-                            )}
                             {deal.contractLength && (
                               <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748b', background: '#f1f5f9', padding: '3px 8px', borderRadius: '999px' }}>
                                 {deal.contractLength}M {deal.fixed === false ? 'Variable' : 'Fixed'}
-                              </span>
-                            )}
-                            {customerType === 'business' && (
-                              <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#1e40af', background: '#dbeafe', padding: '3px 8px', borderRadius: '999px' }}>
-                                CCL Exemption Eligible
                               </span>
                             )}
                           </div>
@@ -2387,7 +2315,7 @@ function EnergyJourney() {
                   </div>
 
                   {/* Action Buttons */}
-                  <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end', paddingTop: '10px', borderTop: '1px solid #f1f5f9' }}>
+                  <div className="modal-actions-sticky">
                     <button 
                       type="button" 
                       onClick={() => setSwitchModalDeal(null)} 
