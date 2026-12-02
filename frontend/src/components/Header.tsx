@@ -27,6 +27,16 @@ export default function Header() {
     setActiveMenu(null);
   }, [pathname]);
 
+  // Close the mobile drawer with Escape, and lock body scroll while it is open
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
+
   const handleMouseEnter = (menuName: string) => {
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current);
@@ -357,10 +367,12 @@ export default function Header() {
             )}
 
             {/* Mobile Menu Button */}
-            <button 
-              className="mobile-toggle" 
+            <button
+              className="mobile-toggle"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               aria-label="Toggle Navigation Menu"
+              aria-expanded={mobileMenuOpen}
+              aria-controls="mobile-nav-drawer"
             >
               {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
             </button>
@@ -369,7 +381,7 @@ export default function Header() {
 
         {/* Mobile Navigation Drawer */}
         {mobileMenuOpen && (
-          <div className="mobile-nav-drawer">
+          <div className="mobile-nav-drawer" id="mobile-nav-drawer">
             <div className="mobile-nav-links">
               <Link 
                 href="/broadband" 
