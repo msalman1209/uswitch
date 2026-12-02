@@ -358,6 +358,114 @@ class JellyfishService {
             body: JSON.stringify(data)
         });
     }
+    // ==================== DYNAMIC PRODUCT CONTRACTS ====================
+    /**
+     * Generate a valid PDF buffer (base64) for LOA and signed supply contract uploads
+     */
+    buildContractPdfBase64(lines) {
+        const sanitize = (s) => String(s || '')
+            .replace(/[^\x20-\x7E]/g, ' ')
+            .replace(/\\/g, '\\\\')
+            .replace(/\(/g, '\\(')
+            .replace(/\)/g, '\\)');
+        const textOps = ['BT', '/F1 11 Tf', '48 760 Td', '15 TL'];
+        lines.slice(0, 42).forEach((line, idx) => {
+            if (idx === 0) {
+                textOps.push(`(${sanitize(line)}) Tj`);
+            }
+            else {
+                textOps.push(`T* (${sanitize(line)}) Tj`);
+            }
+        });
+        textOps.push('ET');
+        const stream = textOps.join('\n');
+        const objs = [
+            '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+            '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+            '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n',
+            `4 0 obj\n<< /Length ${Buffer.byteLength(stream, 'utf8')} >>\nstream\n${stream}\nendstream\nendobj\n`,
+            '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n'
+        ];
+        let pdf = '%PDF-1.4\n';
+        const offsets = [0];
+        for (const obj of objs) {
+            offsets.push(Buffer.byteLength(pdf, 'utf8'));
+            pdf += obj;
+        }
+        const xrefOffset = Buffer.byteLength(pdf, 'utf8');
+        pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`;
+        for (let i = 1; i < offsets.length; i++) {
+            pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+        }
+        pdf += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+        return Buffer.from(pdf, 'utf8').toString('base64');
+    }
+    async getDynamicContracts(stage = 'Pending') {
+        try {
+            const json = await this.request(`/dynamic-product-contracts?stage=${encodeURIComponent(stage)}`);
+            return (json.data || json);
+        }
+        catch {
+            return [];
+        }
+    }
+    async createDynamicContract(payload) {
+        return await this.request('/dynamic-product-contracts', {
+            method: 'POST',
+            body: JSON.stringify({
+                energy: payload.energy,
+                companyName: payload.companyName,
+                term: payload.term,
+                loa: payload.loaBase64,
+                products: payload.products,
+                test: payload.test ?? (process.env.JELLYFISH_TEST_MODE === 'true')
+            })
+        });
+    }
+    async getDynamicContract(contractId) {
+        return await this.request(`/dynamic-product-contracts/${contractId}`);
+    }
+    async updateDynamicContract(contractId, data) {
+        return await this.request(`/dynamic-product-contracts/${contractId}`, {
+            method: 'POST',
+            body: JSON.stringify(data)
+        });
+    }
+    async getDynamicContractMeters(contractId) {
+        return await this.request(`/dynamic-product-contracts/${contractId}/meters`);
+    }
+    async getDynamicContractOnboardingNotes(contractId) {
+        return await this.request(`/dynamic-product-contracts/${contractId}/onboarding-notes`);
+    }
+    async initiateDynamicContractEsign(contractId, signerDetails) {
+        return await this.request(`/dynamic-product-contracts/${contractId}/esign`, {
+            method: 'POST',
+            body: JSON.stringify(signerDetails || {})
+        });
+    }
+    async getDynamicContractEsignStatus(contractId) {
+        return await this.request(`/dynamic-product-contracts/${contractId}/esign/status`);
+    }
+    async getDynamicContractDocument(contractId) {
+        const token = await this.authenticate();
+        return await fetch(`${this.getBaseUrl()}/dynamic-product-contracts/${contractId}/document`, {
+            method: 'GET',
+            headers: {
+                'Authorization': `Bearer ${token}`
+            }
+        });
+    }
+    async uploadDynamicContractDocument(contractId, fileBase64) {
+        return await this.request(`/dynamic-product-contracts/${contractId}/document`, {
+            method: 'POST',
+            body: JSON.stringify({ file: fileBase64 })
+        });
+    }
+    async refreshDynamicContractRates(contractId) {
+        return await this.request(`/dynamic-product-contracts/${contractId}/refresh-rates`, {
+            method: 'POST'
+        });
+    }
     // ==================== RENEWAL CONTRACTS ====================
     async getRenewalContracts() {
         try {

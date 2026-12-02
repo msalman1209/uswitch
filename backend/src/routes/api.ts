@@ -1591,6 +1591,17 @@ router.get('/postcode/lookup/:postcode', lookupPostcodeAddress);
 // In-memory store for generated supply contracts & Letter of Authority (LOA)
 export const localContractStore = new Map<string, any>();
 
+function normalizeJellyfishCompanyType(rawType?: string, isBusiness?: boolean): string {
+  const upper = String(rawType || '').trim().toUpperCase();
+  if (['LIMITED', 'LTD', 'LIMITED COMPANY', 'PRIVATE LIMITED COMPANY'].includes(upper)) return 'LIMITED';
+  if (['PLC', 'PUBLIC LIMITED COMPANY'].includes(upper)) return 'PLC';
+  if (['SOLE_TRADER', 'SOLE TRADER', 'INDIVIDUAL'].includes(upper)) return 'SOLE_TRADER';
+  if (['PARTNERSHIP'].includes(upper)) return 'PARTNERSHIP';
+  if (['LLP', 'LIMITED LIABILITY PARTNERSHIP'].includes(upper)) return 'LLP';
+  if (['CHARITY', 'NON-PROFIT', 'NONPROFIT'].includes(upper)) return 'CHARITY';
+  return isBusiness ? 'LIMITED' : 'OTHER';
+}
+
 export async function createEnergyContract(req: AuthRequest, res: Response) {
   const {
     comparisonId,
@@ -1602,7 +1613,10 @@ export async function createEnergyContract(req: AuthRequest, res: Response) {
     costAnnual,
     savingAnnual,
     client,
-    directDebit
+    directDebit,
+    rawProduct,
+    loaPdfBase64,
+    contractPdfBase64
   } = req.body;
 
   try {
@@ -1611,66 +1625,198 @@ export async function createEnergyContract(req: AuthRequest, res: Response) {
       return res.status(400).json({ error: 'Valid customer email address is required for contract and Letter of Authority (LOA) delivery.' });
     }
 
-    const signatoryName = (client?.signatoryName || `${(req.user as any)?.firstName || ''} ${(req.user as any)?.lastName || ''}`).trim() || 'Authorised Signatory';
-    const signatoryRole = client?.signatoryRole || (client?.isBusiness ? 'Managing Director / Partner' : 'Account Holder / Homeowner');
+    const signatoryName = (client?.signatoryName || `${client?.firstName || (req.user as any)?.firstName || ''} ${client?.lastName || (req.user as any)?.lastName || ''}`).trim() || 'Authorised Signatory';
+    const nameParts = signatoryName.split(/\s+/).filter(Boolean);
+    const contactFirstName = (client?.firstName || nameParts[0] || 'Customer').trim();
+    const contactLastName = (client?.lastName || nameParts.slice(1).join(' ') || contactFirstName).trim();
+    const contactTitle = (client?.title || 'Mr').trim();
+    const signatoryRole = client?.signatoryRole || (client?.isBusiness ? 'Managing Director' : 'Account Holder');
     const signatureData = client?.signatureData || null;
     const signatureType = client?.signatureType || (signatureData?.startsWith('data:image') ? 'drawn' : 'typed');
     const signedAt = client?.signedAt || new Date().toISOString();
     const loaAgreed = client?.loaAgreed !== false;
     const termsAgreed = client?.termsAgreed !== false;
 
-    let contractResponse: any = null;
-    let jellyfishError: string | null = null;
+    const energy: 'electricity' | 'gas' = req.body.energy === 'electricity' ? 'electricity' : 'gas';
+    const termMonths = Number(req.body.contractLength || rawProduct?.term || 12);
+    const resolvedMpxn = String(req.body.mpxn || req.body.mpan || req.body.mprn || '').replace(/\D/g, '');
+    const estimatedUsage = Math.max(1, Math.round(Number(req.body.estimatedAnnualUsage || (energy === 'electricity' ? 2900 : 11500))));
+    const annualCostNum = parseFloat(Number(costAnnual ?? rawProduct?.costs?.annualCost ?? 0).toFixed(2));
+    const contractCostNum = parseFloat((annualCostNum * (termMonths / 12)).toFixed(2));
+    const defaultStart = new Date();
+    defaultStart.setDate(defaultStart.getDate() + 7);
+    const startDate = req.body.startDate || defaultStart.toISOString().split('T')[0];
+    const companyName = (client?.businessName || `${signatoryName} Residence`).trim();
+    const companyType = normalizeJellyfishCompanyType(client?.companyType || client?.businessType, Boolean(client?.isBusiness));
 
-    const resolvedMpxn = req.body.mpxn || req.body.mpan || req.body.mprn;
+    const cleanSortCode = String(directDebit?.sortCode || '').replace(/\D/g, '');
+    const cleanAccountNo = String(directDebit?.accountNumber || '').replace(/\D/g, '');
+    const bankAccountName = String(directDebit?.accountName || companyName).trim();
+    const hasBankInput = Boolean(cleanSortCode || cleanAccountNo);
+
+    if (hasBankInput && (cleanSortCode.length !== 6 || cleanAccountNo.length !== 8)) {
+      return res.status(400).json({ error: 'Direct Debit Sort Code must be 6 digits and Account Number must be 8 digits.' });
+    }
+
+    // Build real LOA & Signed Contract PDFs (or use user-uploaded PDFs if provided)
+    const generatedLoaBase64 =
+      typeof loaPdfBase64 === 'string' && loaPdfBase64.trim()
+        ? loaPdfBase64.replace(/^data:application\/pdf;base64,/i, '').trim()
+        : jellyfishService.buildContractPdfBase64([
+            'LETTER OF AUTHORITY (LOA) - NEXGEN POWER SOLUTIONS',
+            `Executed Date: ${signedAt}`,
+            `Authorised Signatory: ${contactTitle} ${contactFirstName} ${contactLastName} (${signatoryRole})`,
+            `Company / Account: ${companyName} (${companyType})`,
+            ...(client?.companyNumber ? [`Company Registration: ${client.companyNumber}`] : []),
+            `Supply Address: ${client?.address || ''}, ${client?.postcode || ''}`,
+            `Energy Fuel: ${energy.toUpperCase()} | Meter (${energy === 'electricity' ? 'MPAN' : 'MPRN'}): ${resolvedMpxn || 'N/A'}`,
+            `Contact Email: ${customerEmail} | Phone: ${client?.phone || 'N/A'}`,
+            'Authority Granted: Request consumption/MPAN/MPRN data, serve termination notices,',
+            'and execute fixed energy supply contracts on behalf of the customer.',
+            `Electronic Signature (${signatureType}): ${signatoryName} | Signed at ${signedAt}`
+          ]);
+
+    const generatedContractBase64 =
+      typeof contractPdfBase64 === 'string' && contractPdfBase64.trim()
+        ? contractPdfBase64.replace(/^data:application\/pdf;base64,/i, '').trim()
+        : jellyfishService.buildContractPdfBase64([
+            'SIGNED ENERGY SUPPLY CONTRACT - NEXGEN POWER SOLUTIONS',
+            `Date Executed: ${signedAt} | Contract Start Date: ${startDate}`,
+            `Supplier: ${supplierName || 'Jellyfish Energy'} | Tariff: ${planName || 'Fixed Energy Tariff'}`,
+            `Contract Term: ${termMonths} Months | Fuel: ${energy.toUpperCase()}`,
+            `Estimated Usage: ${estimatedUsage.toLocaleString()} kWh/yr | Meter: ${resolvedMpxn || 'N/A'}`,
+            `Monthly Cost: GBP ${Number(costMonthly || 0).toFixed(2)} | Annual Cost: GBP ${annualCostNum.toFixed(2)}`,
+            `Total Contract Value (${termMonths}M): GBP ${contractCostNum.toFixed(2)}`,
+            `Company / Customer: ${companyName} (${companyType})`,
+            ...(client?.companyNumber ? [`Company Reg No: ${client.companyNumber}`] : []),
+            `Supply Address: ${client?.address || ''}, ${client?.postcode || ''}`,
+            `Primary Contact: ${contactTitle} ${contactFirstName} ${contactLastName} (${signatoryRole})`,
+            `Email: ${customerEmail} | Phone: ${client?.phone || 'N/A'}`,
+            ...(hasBankInput ? [`Direct Debit: ${bankAccountName} | Sort: ${cleanSortCode} | Acc: ${cleanAccountNo}`] : []),
+            `LOA Agreed: ${loaAgreed ? 'Yes' : 'No'} | Terms Agreed: ${termsAgreed ? 'Yes' : 'No'}`,
+            `Electronic Signature (${signatureType}): ${signatoryName}`
+          ]);
+
+    let jellyfishContractId: string | number | null = null;
+    let jellyfishReference: string | null = null;
+    let jellyfishStage: string | null = null;
+    let documentUploaded = false;
+    let jellyfishError: string | null = null;
+    let bankWarning: string | null = null;
 
     if (process.env.JELLYFISH_BASE_URL) {
       try {
-        contractResponse = await jellyfishService.createContract({
-          searchId,
-          productId: dealId,
-          energy: req.body.energy,
-          estimatedAnnualUsage: req.body.estimatedAnnualUsage,
-          mpxn: resolvedMpxn,
-          startDate: req.body.startDate,
-          companyName: client?.businessName || (signatoryName ? `${signatoryName} Residence` : undefined),
-          companyRegistrationNumber: client?.companyNumber,
-          client: {
-            firstName: signatoryName.split(' ')[0] || '',
-            lastName: signatoryName.split(' ').slice(1).join(' ') || '',
-            email: customerEmail,
-            phone: client?.phone,
-            position: signatoryRole
-          },
-          directDebit
+        // Resolve full Jellyfish product object if frontend didn't pass rawProduct
+        let resolvedProductObj = rawProduct;
+        if (!resolvedProductObj && searchId) {
+          try {
+            const searchProducts = await jellyfishService.getSearchResults(searchId);
+            resolvedProductObj = searchProducts.find((p: any) => String(p.id) === String(dealId)) || searchProducts[0];
+          } catch {
+            // Continue with available dealId fields if search lookup fails
+          }
+        }
+
+        const meterPayload: any = {
+          ...(energy === 'electricity'
+            ? { mpan: resolvedMpxn, meterType: resolvedProductObj?.meterType || 'DAY' }
+            : { mprn: resolvedMpxn, aq: estimatedUsage }),
+          eac: estimatedUsage,
+          overrideUsage: false,
+          product: resolvedProductObj || { id: Number(dealId), name: planName, term: termMonths },
+          productId: Number(resolvedProductObj?.id || dealId),
+          term: termMonths,
+          startDate,
+          annualCost: annualCostNum,
+          contractCost: contractCostNum
+        };
+
+        // 1. Create Dynamic Product Contract on Jellyfish (POST /dynamic-product-contracts)
+        const dpcCreateResp = await jellyfishService.createDynamicContract({
+          energy,
+          companyName,
+          term: termMonths,
+          loaBase64: generatedLoaBase64,
+          products: [meterPayload],
+          ...(typeof req.body.test === 'boolean' ? { test: req.body.test } : {})
         });
+
+        jellyfishContractId = dpcCreateResp?.data?.id ?? dpcCreateResp?.id ?? null;
+        jellyfishReference = dpcCreateResp?.data?.reference ?? dpcCreateResp?.reference ?? null;
+
+        if (jellyfishContractId) {
+          // 2. Attach company, contact details (POST /dynamic-product-contracts/:id)
+          await jellyfishService.updateDynamicContract(jellyfishContractId, {
+            companyName,
+            companyType,
+            ...(client?.companyNumber ? { companyRegistrationNumber: String(client.companyNumber).trim() } : {}),
+            contactTitle,
+            contactFirstName,
+            contactLastName,
+            contactPosition: signatoryRole,
+            contactEmail: customerEmail,
+            ...(client?.phone ? { contactPhone: String(client.phone).trim() } : {})
+          });
+
+          // 2b. Attach Direct Debit bank details if supplied (validated with UK Modulus check by Jellyfish)
+          if (hasBankInput) {
+            try {
+              await jellyfishService.updateDynamicContract(jellyfishContractId, {
+                bankAccountName,
+                bankAccountNumber: cleanAccountNo,
+                bankAccountSortCode: cleanSortCode
+              });
+            } catch (bankErr: any) {
+              bankWarning = bankErr?.message || 'Bank details could not be verified by Direct Debit Modulus check.';
+              console.warn('Jellyfish bank validation notice:', bankWarning);
+            }
+          }
+
+          // 3. Upload signed contract PDF (POST /dynamic-product-contracts/:id/document)
+          try {
+            await jellyfishService.uploadDynamicContractDocument(jellyfishContractId, generatedContractBase64);
+            documentUploaded = true;
+          } catch (docErr: any) {
+            console.warn('Jellyfish document upload notice:', docErr?.message);
+          }
+
+          // 4. Fetch latest Jellyfish stage
+          try {
+            const latest = await jellyfishService.getDynamicContract(jellyfishContractId);
+            jellyfishStage = latest?.data?.stage || null;
+          } catch {
+            jellyfishStage = documentUploaded ? 'PENDING_APPROVAL' : 'INFORMATION_REQUIRED';
+          }
+        }
       } catch (err: any) {
-        jellyfishError = err.message || 'Jellyfish contract submission rejected';
-        console.warn('Jellyfish create contract API notice:', jellyfishError);
+        jellyfishError = err.message || 'Jellyfish dynamic contract submission failed';
+        console.warn('Jellyfish dynamic contract API notice:', jellyfishError);
       }
     }
 
-    const jellyfishContractId =
-      contractResponse?.data?.id ||
-      contractResponse?.data?.contractId ||
-      contractResponse?.id ||
-      contractResponse?.contractId ||
-      null;
     const jellyfishRegistered = Boolean(jellyfishContractId);
-    const contractId = jellyfishContractId || `NXG-CONT-${Date.now().toString().slice(-6)}`;
+    const contractId = jellyfishContractId ? String(jellyfishContractId) : `NXG-CONT-${Date.now().toString().slice(-6)}`;
 
     // Complete contract record including digital signature, email & regulatory declarations
     const contractData = {
       id: contractId,
+      reference: jellyfishReference || contractId,
+      jellyfishStage,
+      documentUploaded,
       comparisonId,
       searchId,
       dealId,
-      contractLength: req.body.contractLength || null,
+      contractLength: termMonths,
+      startDate,
+      mpxn: resolvedMpxn || null,
+      energy,
       supplierName: supplierName || 'Jellyfish Energy',
       planName: planName || 'Fixed Energy Tariff',
       costMonthly: parseFloat(Number(costMonthly || 0).toFixed(2)),
-      costAnnual: parseFloat(Number(costAnnual || 0).toFixed(2)),
+      costAnnual: annualCostNum,
+      contractCost: contractCostNum,
       savingAnnual: parseFloat(Number(savingAnnual || 0).toFixed(2)),
+      pdfBase64: generatedContractBase64,
       customer: {
         email: customerEmail,
         phone: client?.phone || '',
@@ -1678,9 +1824,12 @@ export async function createEnergyContract(req: AuthRequest, res: Response) {
         postcode: client?.postcode || '',
         isBusiness: !!client?.isBusiness,
         businessName: client?.businessName || null,
-        businessType: client?.businessType || null,
+        businessType: companyType,
         companyNumber: client?.companyNumber || null,
         vatNumber: client?.vatNumber || null,
+        contactTitle,
+        contactFirstName,
+        contactLastName,
         signatoryName,
         signatoryRole,
         signatureData,
@@ -1688,9 +1837,10 @@ export async function createEnergyContract(req: AuthRequest, res: Response) {
         signedAt,
         loaAgreed,
         termsAgreed,
+        directDebitProvided: hasBankInput,
         volumeTier: client?.volumeTier || null
       },
-      status: 'confirmed_and_signed',
+      status: jellyfishStage || (documentUploaded ? 'PENDING_APPROVAL' : 'confirmed_and_signed'),
       regulatoryCompliance: {
         loaVersion: '2026.1-UK-Ofgem',
         loaStatus: 'Letter of Authority Executed',
@@ -1709,7 +1859,19 @@ export async function createEnergyContract(req: AuthRequest, res: Response) {
       Comparison.findByPk(compId).then(comp => {
         if (comp) {
           const currentResults = comp.results || {};
-          currentResults.contract = contractData;
+          currentResults.contract = {
+            id: contractData.id,
+            reference: contractData.reference,
+            jellyfishStage: contractData.jellyfishStage,
+            documentUploaded: contractData.documentUploaded,
+            supplierName: contractData.supplierName,
+            planName: contractData.planName,
+            contractLength: contractData.contractLength,
+            costMonthly: contractData.costMonthly,
+            costAnnual: contractData.costAnnual,
+            savingAnnual: contractData.savingAnnual,
+            createdAt: contractData.createdAt
+          };
           comp.results = currentResults;
           comp.save().catch(e => console.warn('Comp save note:', e.message));
         }
@@ -1723,26 +1885,42 @@ export async function createEnergyContract(req: AuthRequest, res: Response) {
         userId: targetUserId,
         comparisonId: typeof compId === 'number' ? compId : 1,
         category: 'energy',
-        supplierName: supplierName || 'British Gas Business',
-        planName: planName || 'Commercial Fixed Energy Tariff',
-        costMonthly: costMonthly || 100,
-        costAnnual: costAnnual || 1200,
-        savingAnnual: savingAnnual || 150,
+        supplierName: supplierName || 'Jellyfish Energy',
+        planName: planName || 'Fixed Energy Tariff',
+        costMonthly: Number(costMonthly || 0),
+        costAnnual: annualCostNum,
+        savingAnnual: Number(savingAnnual || 0),
         status: 'switching'
       }).catch(dealErr => console.warn('Saved deal record notice:', dealErr.message));
     }
 
     // Store locally for instant document and PDF generation
-    localContractStore.set(contractId, contractData);
+    localContractStore.set(String(contractId), contractData);
 
     return res.json({
       success: true,
       contractId,
+      reference: jellyfishReference || contractId,
       jellyfishRegistered,
       jellyfishContractId,
+      jellyfishReference,
+      jellyfishStage,
+      documentUploaded,
+      bankWarning,
       jellyfishError,
       email: customerEmail,
-      contract: contractData
+      contract: {
+        id: contractData.id,
+        reference: contractData.reference,
+        jellyfishStage: contractData.jellyfishStage,
+        documentUploaded: contractData.documentUploaded,
+        supplierName: contractData.supplierName,
+        planName: contractData.planName,
+        contractLength: contractData.contractLength,
+        costMonthly: contractData.costMonthly,
+        costAnnual: contractData.costAnnual,
+        savingAnnual: contractData.savingAnnual
+      }
     });
   } catch (error: any) {
     console.error('Error creating energy contract:', error);
@@ -2433,6 +2611,114 @@ export async function handleJellyfishClientRatingsReport(_req: Request, res: Res
   }
 }
 router.get('/jellyfish/reports/client-ratings', handleJellyfishClientRatingsReport);
+
+// --- DYNAMIC PRODUCT CONTRACTS ---
+router.get('/jellyfish/dynamic-product-contracts', async (req: Request, res: Response) => {
+  try {
+    const stage = String(req.query.stage || 'Pending');
+    const list = await jellyfishService.getDynamicContracts(stage);
+    return res.json(list);
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Failed to list dynamic product contracts' });
+  }
+});
+
+router.post('/jellyfish/dynamic-product-contracts', async (req: Request, res: Response) => {
+  try {
+    const result = await jellyfishService.createDynamicContract(req.body);
+    return res.json(result);
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Failed to create dynamic product contract' });
+  }
+});
+
+router.get('/jellyfish/dynamic-product-contracts/:id', async (req: Request, res: Response) => {
+  try {
+    const result = await jellyfishService.getDynamicContract(req.params.id);
+    return res.json(result);
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Failed to get dynamic product contract' });
+  }
+});
+
+router.post('/jellyfish/dynamic-product-contracts/:id', async (req: Request, res: Response) => {
+  try {
+    const result = await jellyfishService.updateDynamicContract(req.params.id, req.body);
+    return res.json(result);
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Failed to update dynamic product contract' });
+  }
+});
+
+router.get('/jellyfish/dynamic-product-contracts/:id/meters', async (req: Request, res: Response) => {
+  try {
+    const result = await jellyfishService.getDynamicContractMeters(req.params.id);
+    return res.json(result);
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Failed to get dynamic contract meters' });
+  }
+});
+
+router.get('/jellyfish/dynamic-product-contracts/:id/document', async (req: Request, res: Response) => {
+  try {
+    const docResp = await jellyfishService.getDynamicContractDocument(req.params.id);
+    const contentType = docResp.headers?.get('content-type') || 'application/pdf';
+    res.setHeader('Content-Type', contentType);
+    const buffer = Buffer.from(await docResp.arrayBuffer());
+    return res.send(buffer);
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Failed to get dynamic contract document' });
+  }
+});
+
+router.post('/jellyfish/dynamic-product-contracts/:id/document', async (req: Request, res: Response) => {
+  try {
+    const fileBase64 = String(req.body?.file || req.body?.document || '').trim();
+    if (!fileBase64) {
+      return res.status(400).json({ error: 'Base64 PDF file is required in "file" field.' });
+    }
+    const result = await jellyfishService.uploadDynamicContractDocument(req.params.id, fileBase64);
+    return res.json(result);
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Failed to upload dynamic contract document' });
+  }
+});
+
+router.post('/jellyfish/dynamic-product-contracts/:id/esign', async (req: Request, res: Response) => {
+  try {
+    const result = await jellyfishService.initiateDynamicContractEsign(req.params.id, req.body);
+    return res.json(result);
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Failed to initiate dynamic contract esign' });
+  }
+});
+
+router.get('/jellyfish/dynamic-product-contracts/:id/esign/status', async (req: Request, res: Response) => {
+  try {
+    const result = await jellyfishService.getDynamicContractEsignStatus(req.params.id);
+    return res.json(result);
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Failed to get dynamic contract esign status' });
+  }
+});
+
+router.post('/jellyfish/dynamic-product-contracts/:id/refresh-rates', async (req: Request, res: Response) => {
+  try {
+    const result = await jellyfishService.refreshDynamicContractRates(req.params.id);
+    return res.json(result);
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Failed to refresh dynamic contract rates' });
+  }
+});
+
+router.get('/jellyfish/dynamic-product-contracts/:id/onboarding-notes', async (req: Request, res: Response) => {
+  try {
+    const result = await jellyfishService.getDynamicContractOnboardingNotes(req.params.id);
+    return res.json(result);
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Failed to get dynamic contract onboarding notes' });
+  }
+});
 
 // ==================== ADMIN LEADS & SUBMISSIONS ====================
 

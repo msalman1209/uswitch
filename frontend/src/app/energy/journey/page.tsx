@@ -119,6 +119,17 @@ function EnergyJourney() {
   const [switchEmail, setSwitchEmail] = useState('');
   const [switchPhone, setSwitchPhone] = useState('');
   const [usageEmailError, setUsageEmailError] = useState('');
+  const [contactTitle, setContactTitle] = useState('Mr');
+  const [contractStartDate, setContractStartDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 7);
+    return d.toISOString().split('T')[0];
+  });
+  const [bankAccountName, setBankAccountName] = useState('');
+  const [bankSortCode, setBankSortCode] = useState('');
+  const [bankAccountNumber, setBankAccountNumber] = useState('');
+  const [uploadedContractPdfBase64, setUploadedContractPdfBase64] = useState('');
+  const [uploadedContractPdfName, setUploadedContractPdfName] = useState('');
 
   // Digital Signature Pad State
   const [signatureMode, setSignatureMode] = useState<'draw' | 'type'>('draw');
@@ -458,6 +469,13 @@ function EnergyJourney() {
       return;
     }
 
+    const cleanSort = bankSortCode.replace(/\D/g, '');
+    const cleanAcc = bankAccountNumber.replace(/\D/g, '');
+    if ((cleanSort || cleanAcc) && (cleanSort.length !== 6 || cleanAcc.length !== 8)) {
+      alert('Direct Debit Sort Code must be 6 digits and Account Number must be 8 digits.');
+      return;
+    }
+
     const sigPayload = signatureMode === 'draw' 
       ? (signatureData || `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="300" height="60"><text x="10" y="40" font-family="Caveat, cursive" font-size="28" fill="%230f172a">${encodeURIComponent(effectiveSignatory)}</text></svg>`)
       : `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="300" height="60"><text x="10" y="40" font-family="Caveat, cursive" font-size="28" fill="%231e3a8a">${encodeURIComponent(typedSignature || effectiveSignatory)}</text></svg>`;
@@ -477,8 +495,15 @@ function EnergyJourney() {
         : (customerType === 'business'
           ? (propertySize === 'small' ? 25000 : propertySize === 'large' ? 200000 : 75000)
           : (propertySize === 'small' ? 6000 : propertySize === 'large' ? 17000 : 12000));
-      const startD = new Date();
-      startD.setDate(startD.getDate() + 7);
+      const startDateIso = contractStartDate || (() => {
+        const d = new Date();
+        d.setDate(d.getDate() + 7);
+        return d.toISOString().split('T')[0];
+      })();
+
+      const nameTokens = effectiveSignatory.split(/\s+/).filter(Boolean);
+      const firstNameVal = customerType === 'business' ? (nameTokens[0] || '') : resFirstName.trim();
+      const lastNameVal = customerType === 'business' ? (nameTokens.slice(1).join(' ') || nameTokens[0] || '') : resLastName.trim();
 
       const contractResp = await fetch(`${API_BASE}/energy/jellyfish/contract`, {
         method: 'POST',
@@ -490,19 +515,31 @@ function EnergyJourney() {
           comparisonId: comparisonResults?.comparisonId,
           searchId: switchModalDeal.searchReference || comparisonResults?.searchId,
           dealId: switchModalDeal.id,
+          rawProduct: switchModalDeal.raw,
           contractLength: switchModalDeal.contractLength,
           mpxn: switchModalDeal.mpxn || (switchModalDeal.fuel === 'electricity' ? mpan.replace(/\D/g, '') : mprn.replace(/\D/g, '')) || undefined,
           mpan: mpan.replace(/\D/g, '') || undefined,
           mprn: mprn.replace(/\D/g, '') || undefined,
           energy: switchModalDeal.fuel || (fuelType === 'electricity' ? 'electricity' : 'gas'),
           estimatedAnnualUsage: (switchModalDeal.fuel || fuelType) === 'electricity' ? resolvedElecKwh : resolvedGasKwh,
-          startDate: startD.toISOString().split('T')[0],
+          startDate: startDateIso,
           supplierName: switchModalDeal.supplierName,
           planName: switchModalDeal.planName,
           costMonthly: switchModalDeal.costMonthly,
           costAnnual: switchModalDeal.costAnnual,
           savingAnnual: switchModalDeal.savingAnnual,
+          contractPdfBase64: uploadedContractPdfBase64 || undefined,
+          directDebit: (cleanSort && cleanAcc)
+            ? {
+                accountName: (bankAccountName || (customerType === 'business' ? businessName : effectiveSignatory)).trim(),
+                sortCode: cleanSort,
+                accountNumber: cleanAcc
+              }
+            : undefined,
           client: {
+            title: contactTitle,
+            firstName: firstNameVal,
+            lastName: lastNameVal,
             email: switchEmail.trim(),
             phone: switchPhone.trim(),
             address: selectedAddress,
@@ -510,6 +547,7 @@ function EnergyJourney() {
             isBusiness: customerType === 'business',
             businessName: customerType === 'business' ? businessName.trim() : undefined,
             businessType: customerType === 'business' ? businessType : undefined,
+            companyType: customerType === 'business' ? businessType.toUpperCase() : 'OTHER',
             companyNumber: customerType === 'business' ? companyNumber.trim() : undefined,
             vatNumber: customerType === 'business' && isVatRegistered ? vatNumber.trim() : undefined,
             signatoryName: effectiveSignatory,
@@ -524,7 +562,10 @@ function EnergyJourney() {
         })
       });
 
-      const resData = await parseJsonResponse(contractResp);
+      const resData = await parseJsonResponse<any>(contractResp);
+      if (!contractResp.ok) {
+        throw new Error(resData?.error || 'Could not register contract with Jellyfish.');
+      }
       setSwitchSuccess(resData);
     } catch (err: any) {
       console.error('Switch error:', err);
@@ -2044,21 +2085,134 @@ function EnergyJourney() {
                       </span>
                     </div>
 
-                    <div className="form-group" style={{ marginBottom: 0 }}>
-                      <label className="form-label" style={{ fontSize: '0.85rem' }}>Contact Phone *</label>
-                      <div style={{ position: 'relative' }}>
-                        <Phone size={16} style={{ position: 'absolute', left: '12px', top: '14px', color: '#94a3b8' }} />
-                        <input 
-                          type="tel" 
-                          className="form-control" 
-                          style={{ paddingLeft: '36px' }}
-                          value={switchPhone} 
-                          onChange={(e) => setSwitchPhone(e.target.value)} 
-                          placeholder="e.g. 020 7946 0000 or 07123 456789" 
-                          required 
-                        />
+                      <div className="form-group" style={{ marginBottom: 0 }}>
+                        <label className="form-label" style={{ fontSize: '0.85rem' }}>Contact Phone *</label>
+                        <div style={{ position: 'relative' }}>
+                          <Phone size={16} style={{ position: 'absolute', left: '12px', top: '14px', color: '#94a3b8' }} />
+                          <input 
+                            type="tel" 
+                            className="form-control" 
+                            style={{ paddingLeft: '36px' }}
+                            value={switchPhone} 
+                            onChange={(e) => setSwitchPhone(e.target.value)} 
+                            placeholder="e.g. 020 7946 0000 or 07123 456789" 
+                            required 
+                          />
+                        </div>
                       </div>
                     </div>
+
+                  {/* Title, Business Type & Supply Start Date */}
+                  <div style={{ display: 'grid', gridTemplateColumns: customerType === 'business' ? '0.8fr 1.2fr 1fr' : '0.8fr 1.2fr', gap: '12px', marginBottom: '16px' }}>
+                    <div className="form-group" style={{ marginBottom: 0 }}>
+                      <label className="form-label" style={{ fontSize: '0.85rem' }}>Title *</label>
+                      <select
+                        className="form-control"
+                        value={contactTitle}
+                        onChange={(e) => setContactTitle(e.target.value)}
+                      >
+                        <option value="Mr">Mr</option>
+                        <option value="Mrs">Mrs</option>
+                        <option value="Ms">Ms</option>
+                        <option value="Miss">Miss</option>
+                        <option value="Dr">Dr</option>
+                      </select>
+                    </div>
+
+                    {customerType === 'business' && (
+                      <div className="form-group" style={{ marginBottom: 0 }}>
+                        <label className="form-label" style={{ fontSize: '0.85rem' }}>Company Type *</label>
+                        <select
+                          className="form-control"
+                          value={businessType}
+                          onChange={(e) => setBusinessType(e.target.value as any)}
+                        >
+                          <option value="limited">Limited Company (Ltd)</option>
+                          <option value="sole_trader">Sole Trader</option>
+                          <option value="partnership">Partnership</option>
+                          <option value="charity">Charity / Non-Profit</option>
+                        </select>
+                      </div>
+                    )}
+
+                    <div className="form-group" style={{ marginBottom: 0 }}>
+                      <label className="form-label" style={{ fontSize: '0.85rem' }}>Contract Start Date *</label>
+                      <input
+                        type="date"
+                        className="form-control"
+                        value={contractStartDate}
+                        onChange={(e) => setContractStartDate(e.target.value)}
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  {/* Direct Debit Bank Details (Jellyfish Dynamic Contracts API) */}
+                  <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '12px', padding: '14px', marginBottom: '16px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '6px' }}>
+                      <span style={{ fontSize: '0.86rem', fontWeight: 700, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <CreditCard size={15} style={{ color: '#00b050' }} /> Direct Debit Bank Details (Optional — Verified by Jellyfish)
+                      </span>
+                      <span style={{ fontSize: '0.72rem', color: '#64748b' }}>UK Modulus Checked</span>
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.9fr 1fr', gap: '10px' }}>
+                      <input
+                        type="text"
+                        className="form-control"
+                        placeholder="Account Holder Name"
+                        value={bankAccountName}
+                        onChange={(e) => setBankAccountName(e.target.value)}
+                      />
+                      <input
+                        type="text"
+                        className="form-control"
+                        placeholder="Sort Code (6 digits)"
+                        maxLength={8}
+                        value={bankSortCode}
+                        onChange={(e) => setBankSortCode(e.target.value)}
+                      />
+                      <input
+                        type="text"
+                        className="form-control"
+                        placeholder="Account No (8 digits)"
+                        maxLength={8}
+                        value={bankAccountNumber}
+                        onChange={(e) => setBankAccountNumber(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Optional Signed Contract PDF Upload (auto-generated if skipped) */}
+                  <div style={{ background: '#f8fafc', border: '1px dashed #94a3b8', borderRadius: '12px', padding: '12px 14px', marginBottom: '16px' }}>
+                    <label style={{ display: 'block', fontSize: '0.83rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                      Upload Signed Contract / Bill PDF (Optional)
+                    </label>
+                    <input
+                      type="file"
+                      accept="application/pdf"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) {
+                          setUploadedContractPdfBase64('');
+                          setUploadedContractPdfName('');
+                          return;
+                        }
+                        setUploadedContractPdfName(file.name);
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          const result = typeof reader.result === 'string' ? reader.result : '';
+                          const b64 = result.includes(',') ? result.split(',')[1] : result;
+                          setUploadedContractPdfBase64(b64);
+                        };
+                        reader.readAsDataURL(file);
+                      }}
+                      style={{ fontSize: '0.82rem' }}
+                    />
+                    <span style={{ display: 'block', fontSize: '0.72rem', color: '#64748b', marginTop: '4px' }}>
+                      {uploadedContractPdfName
+                        ? `Ready to upload: ${uploadedContractPdfName}`
+                        : 'If left empty, a signed contract PDF & LOA is generated and uploaded to Jellyfish automatically.'}
+                    </span>
                   </div>
 
                   {/* LETTER OF AUTHORITY (LOA) & POLICY ACCORDION */}
@@ -2315,7 +2469,7 @@ function EnergyJourney() {
                   <p style={{ color: '#64748b', fontSize: '0.9rem', maxWidth: '480px', margin: '0 auto 18px' }}>
                     {switchSuccess.jellyfishRegistered ? (
                       <>
-                        Your new energy contract with <strong>{switchModalDeal.supplierName}</strong> has been created and registered on the Medusa Energy Platform.
+                        Your contract <strong>{switchSuccess.reference || switchSuccess.contractId}</strong> with <strong>{switchModalDeal.supplierName}</strong> has been uploaded to Jellyfish Medusa (Stage: <strong>{switchSuccess.jellyfishStage || 'PENDING_APPROVAL'}</strong>{switchSuccess.documentUploaded ? ' · Signed PDF Uploaded' : ''}).
                       </>
                     ) : (
                       <>
@@ -2323,6 +2477,12 @@ function EnergyJourney() {
                       </>
                     )}
                   </p>
+
+                  {switchSuccess.bankWarning && (
+                    <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '10px', padding: '10px 14px', marginBottom: '12px', fontSize: '0.8rem', color: '#92400e', textAlign: 'left' }}>
+                      <strong>Bank Verification Notice:</strong> {switchSuccess.bankWarning}
+                    </div>
+                  )}
 
                   {!switchSuccess.jellyfishRegistered && switchSuccess.jellyfishError && (
                     <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '10px', padding: '10px 14px', marginBottom: '16px', fontSize: '0.8rem', color: '#92400e', textAlign: 'left' }}>
@@ -2335,7 +2495,7 @@ function EnergyJourney() {
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', fontSize: '0.85rem' }}>
                       <div>
                         <span style={{ color: '#64748b', display: 'block', fontSize: '0.75rem' }}>Contract Reference:</span>
-                        <strong style={{ color: 'var(--brand-primary)', fontSize: '0.95rem' }}>{switchSuccess.contractId}</strong>
+                        <strong style={{ color: 'var(--brand-primary)', fontSize: '0.95rem' }}>{switchSuccess.reference || switchSuccess.contractId}</strong>
                       </div>
                       <div>
                         <span style={{ color: '#64748b', display: 'block', fontSize: '0.75rem' }}>Selected Supplier:</span>
