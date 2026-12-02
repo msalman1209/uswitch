@@ -294,7 +294,7 @@ p {
   top: 100%;
   left: 50%;
   transform: translateX(-50%) translateY(8px);
-  width: 860px;
+  width: 640px;
   max-width: calc(100vw - 32px);
   background: #ffffff;
   border: 1px solid var(--border-color);
@@ -774,13 +774,36 @@ p {
 
 /* Category Grid Section */
 .section-padding {
-  padding: 72px 0;
+  padding: 56px 0;
 }
 
 .section-header {
   text-align: center;
   max-width: 680px;
-  margin: 0 auto 48px;
+  margin: 0 auto 36px;
+}
+
+/* UX calm: one clear step label, and a sticky submit row in the switch modal
+   so the primary action is never buried at the bottom of a long form. */
+.step-count {
+  text-align: center;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  letter-spacing: 0.02em;
+  margin-bottom: 14px;
+}
+
+.modal-actions-sticky {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  gap: 12px;
+  justify-content: flex-end;
+  padding: 14px 0 4px;
+  margin-top: 10px;
+  border-top: 1px solid #f1f5f9;
+  background: #ffffff;
 }
 .section-tag {
   color: var(--brand-accent);
