@@ -160,6 +160,10 @@ function EnergyJourney() {
   const [switchSuccess, setSwitchSuccess] = useState<any | null>(null);
   // Medusa e-sign status for the just-created contract (awaiting_signature / signed).
   const [esignStatus, setEsignStatus] = useState<string | null>(null);
+  // LOA visibility: preview (before submit) and download (after submit).
+  const [loaPreviewLoading, setLoaPreviewLoading] = useState(false);
+  const [loaPreviewError, setLoaPreviewError] = useState<string | null>(null);
+  const [loaDownloadError, setLoaDownloadError] = useState<string | null>(null);
 
   // Switch modal steps: 1 Review deal, 2 Your details, 3 Sign & confirm.
   const [modalStep, setModalStep] = useState<1 | 2 | 3>(1);
@@ -606,14 +610,51 @@ function EnergyJourney() {
     }, 120);
   };
 
+  // Build the `client` object sent with the contract — shared by the switch
+  // submit and the LOA preview so the preview shows exactly what will be sent.
+  const buildSwitchClient = () => {
+    const effectiveSignatory = customerType === 'business'
+      ? signatoryName.trim()
+      : `${resFirstName.trim()} ${resLastName.trim()}`.trim();
+    const nameTokens = effectiveSignatory.split(/\s+/).filter(Boolean);
+    const firstNameVal = customerType === 'business' ? (nameTokens[0] || '') : resFirstName.trim();
+    const lastNameVal = customerType === 'business' ? (nameTokens.slice(1).join(' ') || nameTokens[0] || '') : resLastName.trim();
+    const sigPayload = signatureMode === 'draw'
+      ? (signatureData || `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="300" height="60"><text x="10" y="40" font-family="Caveat, cursive" font-size="28" fill="%230f172a">${encodeURIComponent(effectiveSignatory)}</text></svg>`)
+      : `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="300" height="60"><text x="10" y="40" font-family="Caveat, cursive" font-size="28" fill="%231e3a8a">${encodeURIComponent(typedSignature || effectiveSignatory)}</text></svg>`;
+    return {
+      title: contactTitle,
+      firstName: firstNameVal,
+      lastName: lastNameVal,
+      email: switchEmail.trim(),
+      phone: switchPhone.trim(),
+      address: selectedAddress,
+      postcode,
+      isBusiness: customerType === 'business',
+      businessName: customerType === 'business' ? businessName.trim() : undefined,
+      businessType: customerType === 'business' ? businessType : undefined,
+      companyType: customerType === 'business' ? businessType.toUpperCase() : 'OTHER',
+      companyNumber: customerType === 'business' ? companyNumber.trim() : undefined,
+      vatNumber: customerType === 'business' && isVatRegistered ? vatNumber.trim() : undefined,
+      signatoryName: effectiveSignatory,
+      signatoryRole: customerType === 'business' ? signatoryRole : 'Account Holder',
+      signatureData: sigPayload,
+      signatureType: signatureMode === 'draw' ? 'drawn' : 'typed',
+      signedAt: new Date().toISOString(),
+      loaAgreed: true,
+      termsAgreed: true,
+      volumeTier: comparisonResults?.results?.volumeTier
+    };
+  };
+
   // Submit Deal Switch via Jellyfish Contract API
   const handleConfirmSwitch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!switchModalDeal) return;
     if (modalStep !== 3) return; // Only the final step submits the form.
 
-    const effectiveSignatory = customerType === 'business' 
-      ? signatoryName.trim() 
+    const effectiveSignatory = customerType === 'business'
+      ? signatoryName.trim()
       : `${resFirstName.trim()} ${resLastName.trim()}`.trim();
 
     if (customerType === 'business' && !businessName.trim()) {
@@ -650,10 +691,6 @@ function EnergyJourney() {
       return;
     }
 
-    const sigPayload = signatureMode === 'draw' 
-      ? (signatureData || `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="300" height="60"><text x="10" y="40" font-family="Caveat, cursive" font-size="28" fill="%230f172a">${encodeURIComponent(effectiveSignatory)}</text></svg>`)
-      : `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="300" height="60"><text x="10" y="40" font-family="Caveat, cursive" font-size="28" fill="%231e3a8a">${encodeURIComponent(typedSignature || effectiveSignatory)}</text></svg>`;
-
     setSwitchSubmitting(true);
 
     const token = (localStorage.getItem('nexgen_token') || localStorage.getItem('uswitch_token'));
@@ -674,10 +711,6 @@ function EnergyJourney() {
         d.setDate(d.getDate() + 7);
         return d.toISOString().split('T')[0];
       })();
-
-      const nameTokens = effectiveSignatory.split(/\s+/).filter(Boolean);
-      const firstNameVal = customerType === 'business' ? (nameTokens[0] || '') : resFirstName.trim();
-      const lastNameVal = customerType === 'business' ? (nameTokens.slice(1).join(' ') || nameTokens[0] || '') : resLastName.trim();
 
       const contractResp = await fetch(`${API_BASE}/energy/jellyfish/contract`, {
         method: 'POST',
@@ -713,29 +746,7 @@ function EnergyJourney() {
                 accountNumber: cleanAcc
               }
             : undefined,
-          client: {
-            title: contactTitle,
-            firstName: firstNameVal,
-            lastName: lastNameVal,
-            email: switchEmail.trim(),
-            phone: switchPhone.trim(),
-            address: selectedAddress,
-            postcode,
-            isBusiness: customerType === 'business',
-            businessName: customerType === 'business' ? businessName.trim() : undefined,
-            businessType: customerType === 'business' ? businessType : undefined,
-            companyType: customerType === 'business' ? businessType.toUpperCase() : 'OTHER',
-            companyNumber: customerType === 'business' ? companyNumber.trim() : undefined,
-            vatNumber: customerType === 'business' && isVatRegistered ? vatNumber.trim() : undefined,
-            signatoryName: effectiveSignatory,
-            signatoryRole: customerType === 'business' ? signatoryRole : 'Account Holder',
-            signatureData: sigPayload,
-            signatureType: signatureMode === 'draw' ? 'drawn' : 'typed',
-            signedAt: new Date().toISOString(),
-            loaAgreed: true,
-            termsAgreed: true,
-            volumeTier: comparisonResults?.results?.volumeTier
-          }
+          client: buildSwitchClient()
         })
       });
 
@@ -749,6 +760,58 @@ function EnergyJourney() {
       alert(err.message || 'Could not complete switch. Please try again.');
     } finally {
       setSwitchSubmitting(false);
+    }
+  };
+
+  // Preview the exact LOA that will be sent — opens the generated PDF in a
+  // new tab. Creates no contract and calls no Medusa endpoint.
+  const handlePreviewLoa = async () => {
+    setLoaPreviewError(null);
+    setLoaPreviewLoading(true);
+    try {
+      const token = (localStorage.getItem('nexgen_token') || localStorage.getItem('uswitch_token'));
+      const resp = await fetch(`${API_BASE}/energy/jellyfish/loa/preview`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token || ''}`
+        },
+        body: JSON.stringify({ client: buildSwitchClient() })
+      });
+      if (!resp.ok) {
+        let msg = 'Could not generate the LOA preview.';
+        try { const d = await resp.json(); if (d?.error) msg = d.error; } catch { /* keep default */ }
+        throw new Error(msg);
+      }
+      const blob = await resp.blob();
+      const url = URL.createObjectURL(blob);
+      window.open(url, '_blank', 'noopener,noreferrer');
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (err: any) {
+      setLoaPreviewError(err?.message || 'Could not generate the LOA preview.');
+    } finally {
+      setLoaPreviewLoading(false);
+    }
+  };
+
+  // Download the exact LOA that was sent with the created contract.
+  const handleDownloadLoa = async () => {
+    if (!switchSuccess?.contractId) return;
+    setLoaDownloadError(null);
+    try {
+      const resp = await fetch(`${API_BASE}/energy/jellyfish/contract/${switchSuccess.contractId}/loa`);
+      if (!resp.ok) throw new Error('unavailable');
+      const blob = await resp.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `LOA-${switchSuccess.contractId}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch {
+      setLoaDownloadError('The saved LOA copy is not available — it is only kept for contracts created since the last backend restart.');
     }
   };
 
@@ -2681,6 +2744,25 @@ function EnergyJourney() {
                       <Lock size={12} style={{ color: '#00b050' }} />
                       Legally binding digital signature under the UK Electronic Communications Act 2000 & eIDAS Regulation.
                     </div>
+
+                    {/* Preview the exact LOA that will be sent with this switch */}
+                    <div style={{ marginTop: '14px' }}>
+                      <button
+                        type="button"
+                        className="btn-outline"
+                        onClick={handlePreviewLoa}
+                        disabled={loaPreviewLoading}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '10px 16px', textDecoration: 'none' }}
+                      >
+                        <FileText size={16} /> {loaPreviewLoading ? 'Generating LOA preview…' : 'Preview Letter of Authority (LOA)'}
+                      </button>
+                      <div style={{ fontSize: '0.74rem', color: '#64748b', marginTop: '6px' }}>
+                        See the exact Letter of Authority that will be sent with your switch, filled with your details and signature.
+                      </div>
+                      {loaPreviewError && (
+                        <div style={{ fontSize: '0.8rem', color: '#b91c1c', marginTop: '6px' }}>{loaPreviewError}</div>
+                      )}
+                    </div>
                   </div>
                   </>
                   )}
@@ -2882,6 +2964,16 @@ function EnergyJourney() {
                         <Download size={16} /> Download your copy (summary) (PDF)
                       </a>
                     )}
+                    {switchSuccess.contractId && (
+                      <button
+                        type="button"
+                        onClick={handleDownloadLoa}
+                        className="btn-outline"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '12px 20px' }}
+                      >
+                        <FileText size={16} /> Download LOA (PDF)
+                      </button>
+                    )}
                     <button 
                       onClick={() => router.push('/dashboard')} 
                       className="btn-primary"
@@ -2890,6 +2982,9 @@ function EnergyJourney() {
                       Go to My Dashboard
                     </button>
                   </div>
+                  {loaDownloadError && (
+                    <div style={{ fontSize: '0.8rem', color: '#b91c1c', marginTop: '10px', textAlign: 'center' }}>{loaDownloadError}</div>
+                  )}
                 </div>
               )}
             </div>
