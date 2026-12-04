@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { 
   CreditCard, CheckCircle2, Star, Shield, ArrowRight, 
@@ -184,6 +184,19 @@ export default function CardMachinesPage() {
   const [avgTxn, setAvgTxn] = useState<number>(25);
   const [calcBusinessType, setCalcBusinessType] = useState('Retail Shop');
 
+  // Pre-fill the calculator from the homepage Card Machines tab (?turnover=&avgTxn=&businessType=)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const t = Number(params.get('turnover'));
+    if (Number.isFinite(t) && t > 0) setTurnover(t);
+    const a = Number(params.get('avgTxn'));
+    if (Number.isFinite(a) && a > 0) setAvgTxn(a);
+    const b = params.get('businessType');
+    const businessTypes = ['Retail Shop', 'Restaurant / Cafe / Pub', 'Hair & Beauty Salon', 'Trades & Services', 'Taxi & Transport', 'Online & E-commerce'];
+    if (b && businessTypes.includes(b)) setCalcBusinessType(b);
+  }, []);
+
   // Estimated monthly cost from the headline rate + monthly fee.
   // Interchange-plus rates exclude interchange costs, so this is an estimate.
   const estimateMonthlyCost = (deal: CardDeal): number => {
@@ -362,7 +375,7 @@ export default function CardMachinesPage() {
       </section>
 
       {/* Filter Tabs & Content */}
-      <div className="container" style={{ maxWidth: '1100px', marginTop: '-24px' }}>
+      <div className="container" style={{ maxWidth: '1100px', marginTop: '-24px', position: 'sticky', top: '84px', zIndex: 10 }}>
         <div style={{
           background: '#ffffff',
           borderRadius: '16px',
