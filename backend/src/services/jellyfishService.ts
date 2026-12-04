@@ -56,6 +56,30 @@ export interface SignedDocumentOptions {
   signedAt: string;
 }
 
+/**
+ * Fields of the proven manual Letter of Authority (the form Muhammad's
+ * team sends manually, 0% rejections). Values come from the contract
+ * payload; any field with no payload data is left blank in the PDF.
+ */
+export interface TemplateLoaOptions {
+  customerName: string;
+  businessName: string;
+  address: string;
+  email: string;
+  /** Company registration number, or the company type (e.g. "Sole Trader") when no number is on file. '' = blank line. */
+  companyRegistration: string;
+  telephone: string;
+  /** TPI agent (the partner company itself). */
+  agentName: string;
+  /** TPI agent telephone — '' = blank line (no fixed office number is stored in the codebase). */
+  agentTelephone: string;
+  signatureData?: string | null;
+  signatureType?: string;
+  signatoryName: string;
+  signatoryRole: string;
+  signedAt: string;
+}
+
 export class JellyfishService {
   private token: string | null = null;
   private tokenExpiry: number = 0;
@@ -683,6 +707,253 @@ export class JellyfishService {
         x: MARGIN, y: 32, size: 8, font: regular, color: GREY
       });
     });
+
+    const bytes = await doc.save();
+    return Buffer.from(bytes).toString('base64');
+  }
+
+  /**
+   * Build the proven manual Letter of Authority (LOA) as a proper A4 PDF.
+   *
+   * Reproduces the exact structure and wording of the manual LOA form the
+   * team sends by hand (0% rejections): centred underlined title, the
+   * bordered details table, the confirmation + data-use undertaking, the
+   * "Level 1 Authority" 4 bullets, the Terms, and the "PLEASE SIGN BELOW"
+   * block. Field values come from the contract payload; fields with no
+   * payload data are left blank rather than invented.
+   *
+   * Signature handling matches buildSignedDocumentPdfBase64: a drawn PNG
+   * signature is embedded as an image; a typed signature is rendered as
+   * the signatory name in a script-style font (pdf-lib cannot embed SVG).
+   */
+  public async buildTemplateLoaPdfBase64(opts: TemplateLoaOptions): Promise<string> {
+    const doc = await PDFDocument.create();
+    const regular = await doc.embedFont(StandardFonts.Helvetica);
+    const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+    const oblique = await doc.embedFont(StandardFonts.HelveticaOblique);
+
+    const PAGE_W = 595.28; // A4
+    const PAGE_H = 841.89;
+    const MARGIN = 48;
+    const CONTENT_W = PAGE_W - MARGIN * 2;
+    const BLACK = rgb(0, 0, 0);
+
+    let page = doc.addPage([PAGE_W, PAGE_H]);
+    let y = PAGE_H - MARGIN;
+
+    const ensureSpace = (needed: number) => {
+      if (y - needed < 64) {
+        page = doc.addPage([PAGE_W, PAGE_H]);
+        y = PAGE_H - MARGIN;
+      }
+    };
+
+    const drawWrapped = (text: string, font: PDFFont, size: number, x: number, width: number, lineGap = 3.5) => {
+      const lines = this.wrapText(text, font, size, width);
+      const lineHeight = size + lineGap;
+      for (const line of lines) {
+        ensureSpace(lineHeight);
+        page.drawText(line, { x, y: y - size, size, font, color: BLACK });
+        y -= lineHeight;
+      }
+    };
+
+    // ---- Title: "Letter of Authority" (centred, bold, underlined) ----
+    const title = 'Letter of Authority';
+    const titleSize = 15;
+    const titleW = bold.widthOfTextAtSize(title, titleSize);
+    page.drawText(title, { x: MARGIN + (CONTENT_W - titleW) / 2, y: y - titleSize, size: titleSize, font: bold, color: BLACK });
+    page.drawLine({
+      start: { x: MARGIN + (CONTENT_W - titleW) / 2, y: y - titleSize - 3 },
+      end: { x: MARGIN + (CONTENT_W + titleW) / 2, y: y - titleSize - 3 },
+      thickness: 1, color: BLACK
+    });
+    y -= titleSize + 16;
+
+    // ---- Details table ----
+    const LABEL_W = 185;
+    const VALUE_W = CONTENT_W - LABEL_W;
+    const VALUE_SIZE = 11;
+    const valueLines = (value: string) =>
+      value.trim() ? this.wrapText(value, regular, VALUE_SIZE, VALUE_W - 16) : [''];
+    const rows: { label: string; lines: string[]; minHeight: number }[] = [
+      { label: 'Customer Name:', lines: valueLines(opts.customerName), minHeight: 22 },
+      { label: 'Business Name:', lines: valueLines(opts.businessName), minHeight: 22 },
+      { label: 'Main Business Address:', lines: valueLines(opts.address), minHeight: 52 },
+      { label: 'Email Address', lines: valueLines(opts.email), minHeight: 22 },
+      { label: 'Company Registration', lines: valueLines(opts.companyRegistration), minHeight: 22 },
+      { label: 'Telephone:', lines: valueLines(opts.telephone), minHeight: 22 },
+      {
+        label: 'TPI Agent Name and Telephone:',
+        lines: [opts.agentName, opts.agentTelephone].filter((v) => v.trim()).map((v) => this.sanitizeForPdf(v)),
+        minHeight: 34
+      }
+    ];
+    const rowHeights = rows.map((r) => Math.max(r.minHeight, r.lines.length * 15 + 10));
+    const tableHeight = rowHeights.reduce((a, b) => a + b, 0);
+    ensureSpace(tableHeight);
+    const tableTop = y;
+
+    // Borders: outer rectangle, row separators, label/value divider.
+    page.drawRectangle({
+      x: MARGIN, y: tableTop - tableHeight, width: CONTENT_W, height: tableHeight,
+      borderColor: BLACK, borderWidth: 1
+    });
+    let rowTop = tableTop;
+    for (let i = 0; i < rows.length; i++) {
+      if (i > 0) {
+        page.drawLine({ start: { x: MARGIN, y: rowTop }, end: { x: MARGIN + CONTENT_W, y: rowTop }, thickness: 1, color: BLACK });
+      }
+      rowTop -= rowHeights[i];
+    }
+    page.drawLine({
+      start: { x: MARGIN + LABEL_W, y: tableTop },
+      end: { x: MARGIN + LABEL_W, y: tableTop - tableHeight },
+      thickness: 1, color: BLACK
+    });
+
+    // Table text: labels bold left-aligned, values centred in their column.
+    rowTop = tableTop;
+    rows.forEach((row, idx) => {
+      const h = rowHeights[idx];
+      const midY = rowTop - h / 2;
+      const labelLines = this.wrapText(row.label, bold, VALUE_SIZE, LABEL_W - 12);
+      const labelH = labelLines.length * 15;
+      labelLines.forEach((line, li) => {
+        page.drawText(line, {
+          x: MARGIN + 6, y: midY + labelH / 2 - 11 - li * 15, size: VALUE_SIZE, font: bold, color: BLACK
+        });
+      });
+      row.lines.forEach((line, li) => {
+        if (!line.trim()) return;
+        const w = regular.widthOfTextAtSize(line, VALUE_SIZE);
+        // Centre the whole value block vertically in the row.
+        const blockTop = rowTop - (h - row.lines.length * 15) / 2;
+        page.drawText(line, {
+          x: MARGIN + LABEL_W + (VALUE_W - w) / 2,
+          y: blockTop - 11 - li * 15,
+          size: VALUE_SIZE, font: regular, color: BLACK
+        });
+      });
+      rowTop -= h;
+    });
+    // Centre single-line values vertically; multi-line values start near the top.
+    y = tableTop - tableHeight - 12;
+
+    // ---- Confirmation + data-use undertaking (verbatim from the form) ----
+    drawWrapped(
+      'I confirm that Nexgen Power Solutions Ltd are acting on my behalf and I authorise them to action my action my accounts with them as follows:',
+      regular, 10, MARGIN, CONTENT_W
+    );
+    y -= 8;
+    drawWrapped(
+      'Nexgen power solutions ltd undertakes that it shall use the customers data solely for the purpose delivering the services specified in this document and may share that data with relevant third parties in order to do so.',
+      regular, 10, MARGIN, CONTENT_W
+    );
+    y -= 10;
+
+    // ---- Level 1 Authority (bold, underlined heading + 4 bullets) ----
+    const levelHeading = 'Level 1 Authority - I give permission for the above TPI(s) to;';
+    const levelSize = 11.5;
+    ensureSpace(24);
+    page.drawText(levelHeading, { x: MARGIN, y: y - levelSize, size: levelSize, font: bold, color: BLACK });
+    page.drawLine({
+      start: { x: MARGIN, y: y - levelSize - 3 },
+      end: { x: MARGIN + bold.widthOfTextAtSize(levelHeading, levelSize), y: y - levelSize - 3 },
+      thickness: 1, color: BLACK
+    });
+    y -= levelSize + 10;
+    const bullets = [
+      'Request and receive current and historical account information including: - Consumption history, supply numbers, pricing details, plan and contract end dates.',
+      'Obtain information from third party industry databases e.g. metering details.',
+      'TPI to be able to contact my current supplier to resolve any objections or rejections regarding my transfer.',
+      'Request and negotiate prices on my behalf.'
+    ];
+    for (const bullet of bullets) {
+      const lines = this.wrapText(bullet, regular, 10, CONTENT_W - 24);
+      const lineHeight = 14;
+      for (const line of lines) {
+        ensureSpace(lineHeight);
+        page.drawCircle({ x: MARGIN + 6, y: y - 4, size: 2.2, color: BLACK });
+        page.drawText(line, { x: MARGIN + 24, y: y - 10, size: 10, font: regular, color: BLACK });
+        y -= lineHeight;
+      }
+      y -= 2;
+    }
+    y -= 6;
+
+    // ---- Terms of Letter of Authority ----
+    const termsSize = 11.5;
+    ensureSpace(24);
+    page.drawText('Terms of Letter of Authority', { x: MARGIN, y: y - termsSize, size: termsSize, font: bold, color: BLACK });
+    y -= termsSize + 6;
+    const terms = [
+      'This LOA is valid from the date of the signature for ALL sites under the Company name provided and will be submitted again if any changes are made.',
+      'This letter of authority shall remain valid for the period of 12 months from the date of signature or, if you have a fixed plan; it will be valid for the duration of your plan unless you advise us otherwise.',
+      'The supplier reserve the right to contact the named account holder/site contact named on the account in the event that we deem it necessary to ensure the correct running of your account.'
+    ];
+    for (const para of terms) {
+      drawWrapped(para, regular, 10, MARGIN, CONTENT_W);
+      y -= 8;
+    }
+
+    // ---- PLEASE SIGN BELOW ----
+    const signHeadingSize = 11.5;
+    ensureSpace(100);
+    page.drawText('PLEASE SIGN BELOW', { x: MARGIN, y: y - signHeadingSize, size: signHeadingSize, font: bold, color: BLACK });
+    y -= signHeadingSize + 16;
+
+    const signedDate = (() => {
+      const d = new Date(opts.signedAt || '');
+      if (Number.isNaN(d.getTime())) return opts.signedAt || '';
+      return d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    })();
+    const sigBlockTop = y;
+    const leftLines = [
+      `Printed Name............${this.sanitizeForPdf(opts.signatoryName)}`,
+      `Position in Company..........${this.sanitizeForPdf(opts.signatoryRole)}`,
+      `Date.......${signedDate}`
+    ];
+    leftLines.forEach((line, i) => {
+      page.drawText(line, { x: MARGIN, y: sigBlockTop - 11 - i * 24, size: 11, font: bold, color: BLACK });
+    });
+
+    // Signature (right column, aligned with the Printed Name line).
+    const sigColX = MARGIN + 300;
+    page.drawText('Signature', { x: sigColX, y: sigBlockTop - 11, size: 11, font: bold, color: BLACK });
+    let signatureDrawn = false;
+    const sig = (opts.signatureData || '').trim();
+    if (sig.startsWith('data:image/png')) {
+      try {
+        const bytes = Buffer.from(sig.replace(/^data:image\/png;base64,/, ''), 'base64');
+        const img = await doc.embedPng(bytes);
+        const maxW = 180;
+        const maxH = 55;
+        const scale = Math.min(maxW / img.width, maxH / img.height, 1);
+        page.drawImage(img, { x: sigColX + 70, y: sigBlockTop - 11 - img.height * scale + 4, width: img.width * scale, height: img.height * scale });
+        signatureDrawn = true;
+      } catch {
+        signatureDrawn = false;
+      }
+    } else if (sig.startsWith('data:image/jpeg') || sig.startsWith('data:image/jpg')) {
+      try {
+        const bytes = Buffer.from(sig.replace(/^data:image\/jpe?g;base64,/, ''), 'base64');
+        const img = await doc.embedJpg(bytes);
+        const maxW = 180;
+        const maxH = 55;
+        const scale = Math.min(maxW / img.width, maxH / img.height, 1);
+        page.drawImage(img, { x: sigColX + 70, y: sigBlockTop - 11 - img.height * scale + 4, width: img.width * scale, height: img.height * scale });
+        signatureDrawn = true;
+      } catch {
+        signatureDrawn = false;
+      }
+    }
+    if (!signatureDrawn) {
+      // Typed signature (SVG data URL) — render the name in script style.
+      page.drawText(this.sanitizeForPdf(opts.signatoryName), {
+        x: sigColX + 70, y: sigBlockTop - 22, size: 20, font: oblique, color: BLACK
+      });
+    }
 
     const bytes = await doc.save();
     return Buffer.from(bytes).toString('base64');
