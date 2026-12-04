@@ -158,6 +158,8 @@ function EnergyJourney() {
   const [switchModalDeal, setSwitchModalDeal] = useState<any | null>(null);
   const [switchSubmitting, setSwitchSubmitting] = useState(false);
   const [switchSuccess, setSwitchSuccess] = useState<any | null>(null);
+  // Medusa e-sign status for the just-created contract (awaiting_signature / signed).
+  const [esignStatus, setEsignStatus] = useState<string | null>(null);
 
   // Switch modal steps: 1 Review deal, 2 Your details, 3 Sign & confirm.
   const [modalStep, setModalStep] = useState<1 | 2 | 3>(1);
@@ -215,6 +217,38 @@ function EnergyJourney() {
       console.warn('Error reading stored user profile:', e);
     }
   }, []);
+
+  // Poll the Medusa e-sign status once a contract is created, so the success
+  // screen shows whether the official contract paperwork has been signed.
+  // Polls every 15s until signed; stops when the modal is closed/reset.
+  useEffect(() => {
+    const esignUrl = switchSuccess?.esignUrl;
+    const contractId = switchSuccess?.contractId;
+    if (!esignUrl || !contractId) {
+      setEsignStatus(null);
+      return;
+    }
+    let stopped = false;
+    let timer: ReturnType<typeof setInterval> | undefined = undefined;
+    const check = async () => {
+      try {
+        const r = await fetch(`${API_BASE}/energy/jellyfish/contract/${contractId}/esign/status`);
+        const d = await parseJsonResponse<any>(r);
+        if (stopped) return;
+        const s = String(d?.status || 'awaiting_signature').toLowerCase();
+        setEsignStatus(s);
+        if ((s === 'signed' || s === 'completed') && timer) clearInterval(timer);
+      } catch {
+        // Keep the last known status; the next poll retries.
+      }
+    };
+    check();
+    timer = setInterval(check, 15000);
+    return () => {
+      stopped = true;
+      if (timer) clearInterval(timer);
+    };
+  }, [switchSuccess?.esignUrl, switchSuccess?.contractId]);
 
   // Scroll to top on every step change, when loading starts, and when
   // results arrive (and on mount) so each screen starts at the top.
@@ -2737,7 +2771,7 @@ function EnergyJourney() {
                   <p style={{ color: '#64748b', fontSize: '0.9rem', maxWidth: '480px', margin: '0 auto 18px' }}>
                     {switchSuccess.jellyfishRegistered ? (
                       <>
-                        Your contract <strong>{switchSuccess.reference || switchSuccess.contractId}</strong> with <strong>{switchModalDeal.supplierName}</strong> has been uploaded to Jellyfish Medusa (Stage: <strong>{switchSuccess.jellyfishStage || 'PENDING_APPROVAL'}</strong>{switchSuccess.documentUploaded ? ' · Signed PDF Uploaded' : ''}).
+                        Your contract <strong>{switchSuccess.reference || switchSuccess.contractId}</strong> with <strong>{switchModalDeal.supplierName}</strong> has been uploaded to Jellyfish Medusa (Stage: <strong>{switchSuccess.jellyfishStage || 'PENDING_APPROVAL'}</strong>{esignStatus === 'signed' || esignStatus === 'completed' ? ' · Signed via e-sign' : switchSuccess.esignUrl ? ' · E-signature pending' : ''}).
                       </>
                     ) : (
                       <>
@@ -2745,6 +2779,44 @@ function EnergyJourney() {
                       </>
                     )}
                   </p>
+
+                  {/* E-SIGN: official Medusa contract pad (Dropbox Sign) — the
+                      contract is not complete until the customer signs it. */}
+                  {switchSuccess.esignUrl ? (
+                    <div style={{ background: (esignStatus === 'signed' || esignStatus === 'completed') ? '#f0fdf4' : '#fffbeb', border: (esignStatus === 'signed' || esignStatus === 'completed') ? '1px solid #86efac' : '1px solid #fde68a', borderRadius: '12px', padding: '16px', marginBottom: '16px', textAlign: 'left' }}>
+                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
+                        <PenTool size={22} style={{ color: '#00b050', flexShrink: 0, marginTop: '2px' }} />
+                        <div style={{ fontSize: '0.85rem', color: '#0f172a', flex: 1 }}>
+                          <strong style={{ fontSize: '0.95rem' }}>
+                            {(esignStatus === 'signed' || esignStatus === 'completed') ? 'Contract signed' : 'One last step — sign your contract'}
+                          </strong>
+                          <p style={{ margin: '6px 0 12px', color: '#475569', lineHeight: 1.5 }}>
+                            {(esignStatus === 'signed' || esignStatus === 'completed')
+                              ? 'Your official contract paperwork has been signed and sent to the supplier.'
+                              : 'Your contract has been created, but it is not complete until you sign the official contract paperwork. Please sign it now using the button below — the signing link has also been sent to your email.'}
+                          </p>
+                          {(esignStatus !== 'signed' && esignStatus !== 'completed') && (
+                            <a
+                              href={switchSuccess.esignUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="btn-primary"
+                              style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '12px 22px', textDecoration: 'none' }}
+                            >
+                              Sign your contract <ArrowRight size={16} />
+                            </a>
+                          )}
+                          <div style={{ marginTop: '10px', fontSize: '0.8rem', color: '#64748b' }}>
+                            Signature status: <strong>{(esignStatus === 'signed' || esignStatus === 'completed') ? 'Signed' : 'Awaiting signature'}</strong>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ) : switchSuccess.esignError ? (
+                    <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '10px', padding: '10px 14px', marginBottom: '12px', fontSize: '0.8rem', color: '#92400e', textAlign: 'left' }}>
+                      <strong>Electronic signing:</strong> We could not start the online signing step automatically ({switchSuccess.esignError}). Your contract has still been created — we will send the signing link to <strong>{switchEmail}</strong> separately.
+                    </div>
+                  ) : null}
 
                   {switchSuccess.bankWarning && (
                     <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '10px', padding: '10px 14px', marginBottom: '12px', fontSize: '0.8rem', color: '#92400e', textAlign: 'left' }}>
@@ -2792,8 +2864,8 @@ function EnergyJourney() {
                   <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '12px', padding: '14px', marginBottom: '22px', display: 'flex', alignItems: 'center', gap: '12px', textAlign: 'left' }}>
                     <Mail size={22} style={{ color: '#2563eb', flexShrink: 0 }} />
                     <div style={{ fontSize: '0.825rem', color: '#1e40af' }}>
-                      <strong>Email Confirmation Sent:</strong><br />
-                      A signed copy of your supply contract, Letter of Authority (LOA), and Direct Debit schedule has been dispatched to <strong>{switchEmail}</strong>.
+                      <strong>Contract created — signature pending:</strong><br />
+                      Your contract has been registered and your Letter of Authority (LOA) submitted. It is not fully signed until you complete the electronic signing step above — the signing link has also been sent to <strong>{switchEmail}</strong>.
                     </div>
                   </div>
 
@@ -2807,7 +2879,7 @@ function EnergyJourney() {
                         className="btn-outline"
                         style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '12px 20px', textDecoration: 'none' }}
                       >
-                        <Download size={16} /> Download Signed Contract & LOA (PDF)
+                        <Download size={16} /> Download your copy (summary) (PDF)
                       </a>
                     )}
                     <button 
