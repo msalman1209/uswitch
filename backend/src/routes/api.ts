@@ -1667,44 +1667,87 @@ export async function createEnergyContract(req: AuthRequest, res: Response) {
       return res.status(400).json({ error: 'Direct Debit Sort Code must be 6 digits and Account Number must be 8 digits.' });
     }
 
-    // Build real LOA & Signed Contract PDFs (or use user-uploaded PDFs if provided)
+    // Build real LOA & Signed Contract PDFs (or use user-uploaded PDFs if provided).
+    // The generated PDFs embed the customer's actual drawn signature image
+    // (PNG data URL from the signature canvas) or render the typed name in a
+    // script font — suppliers reject documents with no visible signature.
     const generatedLoaBase64 =
       typeof loaPdfBase64 === 'string' && loaPdfBase64.trim()
         ? loaPdfBase64.replace(/^data:application\/pdf;base64,/i, '').trim()
-        : jellyfishService.buildContractPdfBase64([
-            'LETTER OF AUTHORITY (LOA) - NEXGEN POWER SOLUTIONS',
-            `Executed Date: ${signedAt}`,
-            `Authorised Signatory: ${contactTitle} ${contactFirstName} ${contactLastName} (${signatoryRole})`,
-            `Company / Account: ${companyName} (${companyType})`,
-            ...(client?.companyNumber ? [`Company Registration: ${client.companyNumber}`] : []),
-            `Supply Address: ${client?.address || ''}, ${client?.postcode || ''}`,
-            `Energy Fuel: ${energy.toUpperCase()} | Meter (${energy === 'electricity' ? 'MPAN' : 'MPRN'}): ${resolvedMpxn || 'N/A'}`,
-            `Contact Email: ${customerEmail} | Phone: ${client?.phone || 'N/A'}`,
-            'Authority Granted: Request consumption/MPAN/MPRN data, serve termination notices,',
-            'and execute fixed energy supply contracts on behalf of the customer.',
-            `Electronic Signature (${signatureType}): ${signatoryName} | Signed at ${signedAt}`
-          ]);
+        : await jellyfishService.buildSignedDocumentPdfBase64({
+            title: 'LETTER OF AUTHORITY (LOA)',
+            subtitle: 'NexGen Power Solutions Ltd — Energy Supply',
+            intro: [
+              'This Letter of Authority confirms that the signatory below authorises NexGen Power Solutions Ltd to act on behalf of the customer named in this document in respect of their energy supply.'
+            ],
+            sections: [
+              {
+                heading: 'Customer Details',
+                lines: [
+                  `Authorised Signatory: ${contactTitle} ${contactFirstName} ${contactLastName} (${signatoryRole})`,
+                  `Company / Account: ${companyName} (${companyType})`,
+                  ...(client?.companyNumber ? [`Company Registration: ${client.companyNumber}`] : []),
+                  `Supply Address: ${client?.address || ''}, ${client?.postcode || ''}`,
+                  `Energy Fuel: ${energy.toUpperCase()} | Meter (${energy === 'electricity' ? 'MPAN' : 'MPRN'}): ${resolvedMpxn || 'N/A'}`,
+                  `Contact Email: ${customerEmail} | Phone: ${client?.phone || 'N/A'}`
+                ]
+              },
+              {
+                heading: 'Authority Granted',
+                lines: [
+                  'To obtain consumption data, MPAN/MPRN details and any other supply information from the current energy supplier(s).',
+                  'To serve termination notices on existing energy supply contracts on behalf of the customer.',
+                  'To enter into fixed energy supply contracts with a new supplier on behalf of the customer.',
+                  'This authority remains in force until revoked in writing by the customer.'
+                ]
+              }
+            ],
+            signatureData,
+            signatureType,
+            signatoryName,
+            signatoryRole,
+            companyName,
+            signedAt
+          });
 
     const generatedContractBase64 =
       typeof contractPdfBase64 === 'string' && contractPdfBase64.trim()
         ? contractPdfBase64.replace(/^data:application\/pdf;base64,/i, '').trim()
-        : jellyfishService.buildContractPdfBase64([
-            'SIGNED ENERGY SUPPLY CONTRACT - NEXGEN POWER SOLUTIONS',
-            `Date Executed: ${signedAt} | Contract Start Date: ${startDate}`,
-            `Supplier: ${supplierName || 'Jellyfish Energy'} | Tariff: ${planName || 'Fixed Energy Tariff'}`,
-            `Contract Term: ${termMonths} Months | Fuel: ${energy.toUpperCase()}`,
-            `Estimated Usage: ${estimatedUsage.toLocaleString()} kWh/yr | Meter: ${resolvedMpxn || 'N/A'}`,
-            `Monthly Cost: GBP ${Number(costMonthly || 0).toFixed(2)} | Annual Cost: GBP ${annualCostNum.toFixed(2)}`,
-            `Total Contract Value (${termMonths}M): GBP ${contractCostNum.toFixed(2)}`,
-            `Company / Customer: ${companyName} (${companyType})`,
-            ...(client?.companyNumber ? [`Company Reg No: ${client.companyNumber}`] : []),
-            `Supply Address: ${client?.address || ''}, ${client?.postcode || ''}`,
-            `Primary Contact: ${contactTitle} ${contactFirstName} ${contactLastName} (${signatoryRole})`,
-            `Email: ${customerEmail} | Phone: ${client?.phone || 'N/A'}`,
-            ...(hasBankInput ? [`Direct Debit: ${bankAccountName} | Sort: ${cleanSortCode} | Acc: ${cleanAccountNo}`] : []),
-            `LOA Agreed: ${loaAgreed ? 'Yes' : 'No'} | Terms Agreed: ${termsAgreed ? 'Yes' : 'No'}`,
-            `Electronic Signature (${signatureType}): ${signatoryName}`
-          ]);
+        : await jellyfishService.buildSignedDocumentPdfBase64({
+            title: 'SIGNED ENERGY SUPPLY CONTRACT',
+            subtitle: 'NexGen Power Solutions Ltd',
+            sections: [
+              {
+                heading: 'Contract Summary',
+                lines: [
+                  `Date Executed: ${signedAt} | Contract Start Date: ${startDate}`,
+                  `Supplier: ${supplierName || 'Jellyfish Energy'} | Tariff: ${planName || 'Fixed Energy Tariff'}`,
+                  `Contract Term: ${termMonths} Months | Fuel: ${energy.toUpperCase()}`,
+                  `Estimated Usage: ${estimatedUsage.toLocaleString()} kWh/yr | Meter: ${resolvedMpxn || 'N/A'}`,
+                  `Monthly Cost: GBP ${Number(costMonthly || 0).toFixed(2)} | Annual Cost: GBP ${annualCostNum.toFixed(2)}`,
+                  `Total Contract Value (${termMonths}M): GBP ${contractCostNum.toFixed(2)}`
+                ]
+              },
+              {
+                heading: 'Customer Details',
+                lines: [
+                  `Company / Customer: ${companyName} (${companyType})`,
+                  ...(client?.companyNumber ? [`Company Reg No: ${client.companyNumber}`] : []),
+                  `Supply Address: ${client?.address || ''}, ${client?.postcode || ''}`,
+                  `Primary Contact: ${contactTitle} ${contactFirstName} ${contactLastName} (${signatoryRole})`,
+                  `Email: ${customerEmail} | Phone: ${client?.phone || 'N/A'}`,
+                  ...(hasBankInput ? [`Direct Debit: ${bankAccountName} | Sort: ${cleanSortCode} | Acc: ${cleanAccountNo}`] : []),
+                  `LOA Agreed: ${loaAgreed ? 'Yes' : 'No'} | Terms Agreed: ${termsAgreed ? 'Yes' : 'No'}`
+                ]
+              }
+            ],
+            signatureData,
+            signatureType,
+            signatoryName,
+            signatoryRole,
+            companyName,
+            signedAt
+          });
 
     let jellyfishContractId: string | number | null = null;
     let jellyfishReference: string | null = null;
