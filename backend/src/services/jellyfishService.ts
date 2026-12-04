@@ -1,4 +1,5 @@
 import dotenv from 'dotenv';
+import { PDFDocument, PDFFont, StandardFonts, rgb } from 'pdf-lib';
 dotenv.config();
 
 /**
@@ -35,6 +36,24 @@ export interface EnergyTariffDeal {
   isGreen: boolean;
   rating: number;
   raw?: any;
+}
+
+export interface SignedDocumentSection {
+  heading?: string;
+  lines: string[];
+}
+
+export interface SignedDocumentOptions {
+  title: string;
+  subtitle?: string;
+  intro?: string[];
+  sections: SignedDocumentSection[];
+  signatureData?: string | null;
+  signatureType?: string;
+  signatoryName: string;
+  signatoryRole: string;
+  companyName: string;
+  signedAt: string;
 }
 
 export class JellyfishService {
@@ -477,6 +496,196 @@ export class JellyfishService {
     pdf += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
 
     return Buffer.from(pdf, 'utf8').toString('base64');
+  }
+
+  /**
+   * Strip characters the WinAnsi (standard PDF) fonts cannot render.
+   * Keeps £ and other Latin-1 characters; maps curly punctuation to ASCII.
+   */
+  private sanitizeForPdf(text: string): string {
+    return String(text || '')
+      .replace(/[‘’]/g, "'")
+      .replace(/[“”]/g, '"')
+      .replace(/[–—]/g, '-')
+      .replace(/…/g, '...')
+      .replace(/\u00a0/g, ' ')
+      .replace(/[^\x20-\xFF]/g, ' ')
+      .replace(/[\x00-\x1F\x7F]/g, ' ');
+  }
+
+  private wrapText(text: string, font: PDFFont, size: number, maxWidth: number): string[] {
+    const words = this.sanitizeForPdf(text).split(/\s+/).filter(Boolean);
+    const lines: string[] = [];
+    let current = '';
+    for (const word of words) {
+      const test = current ? `${current} ${word}` : word;
+      if (font.widthOfTextAtSize(test, size) <= maxWidth || !current) {
+        current = test;
+      } else {
+        lines.push(current);
+        current = word;
+      }
+    }
+    if (current) lines.push(current);
+    return lines.length ? lines : [''];
+  }
+
+  /**
+   * Build a proper A4 PDF (base64) for LOA / signed supply contracts with
+   * real text layout, word wrapping, multi-page support and a genuine
+   * signature block. When `signatureData` is a PNG/JPEG data URL (canvas
+   * drawn signature) the actual signature image is embedded; for typed
+   * signatures (SVG data URL) the signatory name is rendered in a script
+   * style font instead — pdf-lib cannot embed SVG.
+   */
+  public async buildSignedDocumentPdfBase64(opts: SignedDocumentOptions): Promise<string> {
+    const doc = await PDFDocument.create();
+    const regular = await doc.embedFont(StandardFonts.Helvetica);
+    const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+    const oblique = await doc.embedFont(StandardFonts.HelveticaOblique);
+
+    const PAGE_W = 595.28; // A4
+    const PAGE_H = 841.89;
+    const MARGIN = 48;
+    const CONTENT_W = PAGE_W - MARGIN * 2;
+    const NAVY = rgb(0.04, 0.12, 0.2);
+    const GREY = rgb(0.35, 0.38, 0.43);
+    const LIGHT = rgb(0.92, 0.93, 0.94);
+
+    let page = doc.addPage([PAGE_W, PAGE_H]);
+    let y = PAGE_H - MARGIN;
+
+    const ensureSpace = (needed: number) => {
+      if (y - needed < 64) {
+        page = doc.addPage([PAGE_W, PAGE_H]);
+        y = PAGE_H - MARGIN;
+      }
+    };
+
+    const drawWrapped = (text: string, font: PDFFont, size: number, color = rgb(0, 0, 0), lineGap = 5) => {
+      const lines = this.wrapText(text, font, size, CONTENT_W);
+      const lineHeight = size + lineGap;
+      for (const line of lines) {
+        ensureSpace(lineHeight);
+        page.drawText(line, { x: MARGIN, y: y - size, size, font, color });
+        y -= lineHeight;
+      }
+    };
+
+    const drawSection = (section: SignedDocumentSection) => {
+      if (section.heading) {
+        ensureSpace(28);
+        y -= 6;
+        page.drawText(this.sanitizeForPdf(section.heading), { x: MARGIN, y: y - 12, size: 12, font: bold, color: NAVY });
+        y -= 20;
+        page.drawLine({ start: { x: MARGIN, y }, end: { x: PAGE_W - MARGIN, y }, thickness: 0.75, color: LIGHT });
+        y -= 10;
+      }
+      for (const line of section.lines) {
+        drawWrapped(line, regular, 10.5, rgb(0, 0, 0));
+      }
+      y -= 6;
+    };
+
+    // Title block
+    page.drawText(this.sanitizeForPdf(opts.title), { x: MARGIN, y: y - 17, size: 17, font: bold, color: NAVY });
+    y -= 26;
+    if (opts.subtitle) {
+      page.drawText(this.sanitizeForPdf(opts.subtitle), { x: MARGIN, y: y - 11, size: 11, font: regular, color: GREY });
+      y -= 18;
+    }
+    page.drawLine({ start: { x: MARGIN, y }, end: { x: PAGE_W - MARGIN, y }, thickness: 1.5, color: NAVY });
+    y -= 16;
+
+    for (const para of opts.intro || []) {
+      drawWrapped(para, regular, 10.5, rgb(0, 0, 0));
+      y -= 4;
+    }
+
+    for (const section of opts.sections) {
+      drawSection(section);
+    }
+
+    // ---- Signature block ----
+    const signedDate = (() => {
+      const d = new Date(opts.signedAt || '');
+      if (Number.isNaN(d.getTime())) return opts.signedAt || '';
+      return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    })();
+
+    ensureSpace(150);
+    y -= 8;
+    page.drawText('Signed:', { x: MARGIN, y: y - 11, size: 11, font: bold, color: NAVY });
+    y -= 18;
+
+    let signatureDrawn = false;
+    const sig = (opts.signatureData || '').trim();
+    if (sig.startsWith('data:image/png')) {
+      try {
+        const bytes = Buffer.from(sig.replace(/^data:image\/png;base64,/, ''), 'base64');
+        const img = await doc.embedPng(bytes);
+        const maxW = 200;
+        const maxH = 60;
+        const scale = Math.min(maxW / img.width, maxH / img.height, 1);
+        const w = img.width * scale;
+        const h = img.height * scale;
+        ensureSpace(h + 8);
+        page.drawImage(img, { x: MARGIN, y: y - h, width: w, height: h });
+        y -= h + 4;
+        signatureDrawn = true;
+      } catch {
+        signatureDrawn = false;
+      }
+    } else if (sig.startsWith('data:image/jpeg') || sig.startsWith('data:image/jpg')) {
+      try {
+        const bytes = Buffer.from(sig.replace(/^data:image\/jpe?g;base64,/, ''), 'base64');
+        const img = await doc.embedJpg(bytes);
+        const maxW = 200;
+        const maxH = 60;
+        const scale = Math.min(maxW / img.width, maxH / img.height, 1);
+        const w = img.width * scale;
+        const h = img.height * scale;
+        ensureSpace(h + 8);
+        page.drawImage(img, { x: MARGIN, y: y - h, width: w, height: h });
+        y -= h + 4;
+        signatureDrawn = true;
+      } catch {
+        signatureDrawn = false;
+      }
+    }
+
+    if (!signatureDrawn) {
+      // Typed signature (SVG data URL from the frontend) — render the name
+      // in a script-style font; pdf-lib cannot embed SVG images.
+      ensureSpace(34);
+      page.drawText(this.sanitizeForPdf(opts.signatoryName), { x: MARGIN, y: y - 20, size: 20, font: oblique, color: NAVY });
+      y -= 28;
+    }
+
+    // Signature line + printed details
+    page.drawLine({ start: { x: MARGIN, y }, end: { x: MARGIN + 260, y }, thickness: 0.75, color: GREY });
+    y -= 16;
+    const details = [
+      `Print name: ${opts.signatoryName}`,
+      `Role: ${opts.signatoryRole}`,
+      `Company: ${opts.companyName}`,
+      `Date: ${signedDate}`,
+      `Signature type: ${opts.signatureType || 'electronic'}`
+    ];
+    for (const d of details) {
+      drawWrapped(d, regular, 10, rgb(0.15, 0.15, 0.15), 4);
+    }
+
+    // Footer on every page
+    const pages = doc.getPages();
+    pages.forEach((p, idx) => {
+      p.drawText(`NexGen Power Solutions Ltd  |  Page ${idx + 1} of ${pages.length}`, {
+        x: MARGIN, y: 32, size: 8, font: regular, color: GREY
+      });
+    });
+
+    const bytes = await doc.save();
+    return Buffer.from(bytes).toString('base64');
   }
 
   public async getDynamicContracts(stage: string = 'Pending'): Promise<any[]> {
