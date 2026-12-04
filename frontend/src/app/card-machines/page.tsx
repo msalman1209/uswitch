@@ -183,18 +183,23 @@ export default function CardMachinesPage() {
   const [turnover, setTurnover] = useState<number>(10000);
   const [avgTxn, setAvgTxn] = useState<number>(25);
   const [calcBusinessType, setCalcBusinessType] = useState('Retail Shop');
+  // When the user arrives from the homepage tab, the details are already known —
+  // show a compact summary instead of asking for them again.
+  const [calcCollapsed, setCalcCollapsed] = useState(false);
 
   // Pre-fill the calculator from the homepage Card Machines tab (?turnover=&avgTxn=&businessType=)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     const t = Number(params.get('turnover'));
-    if (Number.isFinite(t) && t > 0) setTurnover(t);
+    let prefilled = false;
+    if (Number.isFinite(t) && t > 0) { setTurnover(t); prefilled = true; }
     const a = Number(params.get('avgTxn'));
-    if (Number.isFinite(a) && a > 0) setAvgTxn(a);
+    if (Number.isFinite(a) && a > 0) { setAvgTxn(a); prefilled = true; }
     const b = params.get('businessType');
     const businessTypes = ['Retail Shop', 'Restaurant / Cafe / Pub', 'Hair & Beauty Salon', 'Trades & Services', 'Taxi & Transport', 'Online & E-commerce'];
-    if (b && businessTypes.includes(b)) setCalcBusinessType(b);
+    if (b && businessTypes.includes(b)) { setCalcBusinessType(b); prefilled = true; }
+    if (prefilled) setCalcCollapsed(true);
   }, []);
 
   // Estimated monthly cost from the headline rate + monthly fee.
@@ -320,10 +325,27 @@ export default function CardMachinesPage() {
               <h2 style={{ fontSize: '1.15rem', fontWeight: 800, color: '#0f172a', marginBottom: '6px' }}>
                 Work out your cheapest machine
               </h2>
-              <p style={{ fontSize: '0.875rem', color: '#64748b', marginBottom: '18px' }}>
+              {calcCollapsed && (
+                <>
+                  <p style={{ fontSize: '0.875rem', color: '#64748b', marginBottom: '12px' }}>
+                    Showing your cheapest machines for:
+                  </p>
+                  <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '10px', padding: '12px 14px', marginBottom: '12px', fontSize: '0.9rem', color: '#0f172a', fontWeight: 600 }}>
+                    £{turnover.toLocaleString()} / month turnover · £{avgTxn} average transaction · {calcBusinessType}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setCalcCollapsed(false)}
+                    style={{ background: 'transparent', border: 'none', padding: 0, color: '#00b050', fontWeight: 700, fontSize: '0.875rem', cursor: 'pointer', marginBottom: '6px' }}
+                  >
+                    Change details →
+                  </button>
+                </>
+              )}
+              <p style={{ fontSize: '0.875rem', color: '#64748b', marginBottom: '18px', display: calcCollapsed ? 'none' : 'block' }}>
                 Enter your card turnover and we will estimate each terminal&apos;s monthly cost and rank them cheapest first — like MoneySuperMarket&apos;s comparison.
               </p>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
+              <div style={{ display: calcCollapsed ? 'none' : 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
                 <div>
                   <label style={{ fontSize: '0.8rem', fontWeight: 700, color: '#334155', display: 'block', marginBottom: '4px' }}>
                     Monthly Card Turnover (£)
