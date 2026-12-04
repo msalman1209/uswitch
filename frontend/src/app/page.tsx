@@ -11,11 +11,15 @@ import PostcodeLocationPicker from '@/components/PostcodeLocationPicker';
 
 export default function HomePage() {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<'energy' | 'broadband'>('energy');
+  const [activeTab, setActiveTab] = useState<'energy' | 'broadband' | 'card-machines'>('energy');
   const [postcode, setPostcode] = useState('');
   const [selectedAddress, setSelectedAddress] = useState('');
   const [postcodeError, setPostcodeError] = useState('');
   const [customerType, setCustomerType] = useState<'residential' | 'business'>('business');
+  const [cardTurnover, setCardTurnover] = useState(10000);
+  const [cardAvgTxn, setCardAvgTxn] = useState(25);
+  const [cardBusinessType, setCardBusinessType] = useState('Retail Shop');
+  const [cardError, setCardError] = useState('');
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   const handlePostcodeSubmit = (e: React.FormEvent) => {
@@ -36,6 +40,25 @@ export default function HomePage() {
     } else {
       router.push(`/energy/journey?postcode=${encodeURIComponent(cleanPostcode)}&fuel=both&type=${customerType}${addressQuery}`);
     }
+  };
+
+  const handleCardMachinesSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cardTurnover || cardTurnover <= 0) {
+      setCardError('Please enter a monthly card turnover above £0.');
+      return;
+    }
+    if (!cardAvgTxn || cardAvgTxn <= 0) {
+      setCardError('Please enter an average transaction value above £0.');
+      return;
+    }
+    setCardError('');
+    const params = new URLSearchParams({
+      turnover: String(cardTurnover),
+      avgTxn: String(cardAvgTxn),
+      businessType: cardBusinessType
+    });
+    router.push(`/card-machines?${params.toString()}`);
   };
 
   const categories = [
@@ -145,6 +168,13 @@ export default function HomePage() {
                 >
                   <Wifi size={15} /> Broadband
                 </button>
+                <button 
+                  type="button"
+                  className={`calc-tab-btn ${activeTab === 'card-machines' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('card-machines')}
+                >
+                  <CreditCard size={15} /> Card Machines
+                </button>
               </div>
 
               {/* Energy Customer Type (Business vs Home) */}
@@ -167,22 +197,77 @@ export default function HomePage() {
                 </div>
               )}
 
-              <form onSubmit={handlePostcodeSubmit} className="postcode-form">
-                <PostcodeLocationPicker
-                  postcode={postcode}
-                  onPostcodeChange={setPostcode}
-                  selectedAddress={selectedAddress}
-                  onAddressChange={setSelectedAddress}
-                  customerType={activeTab === 'energy' ? customerType : 'residential'}
-                  label="Enter your UK Postcode to compare deals in your area"
-                  error={postcodeError}
-                  onClearError={() => setPostcodeError('')}
-                />
+              {activeTab === 'card-machines' ? (
+                <form onSubmit={handleCardMachinesSubmit} className="postcode-form">
+                  <p style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--text-main)', margin: '0 0 4px' }}>
+                    Enter your card turnover to compare machines
+                  </p>
+                  <div>
+                    <label style={{ fontSize: '0.8rem', fontWeight: 700, color: '#334155', display: 'block', marginBottom: '4px' }}>
+                      Monthly Card Turnover (£)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={cardTurnover}
+                      onChange={(e) => setCardTurnover(Number(e.target.value) || 0)}
+                      style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.9rem' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.8rem', fontWeight: 700, color: '#334155', display: 'block', marginBottom: '4px' }}>
+                      Average Transaction Value (£)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={cardAvgTxn}
+                      onChange={(e) => setCardAvgTxn(Number(e.target.value) || 1)}
+                      style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.9rem' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.8rem', fontWeight: 700, color: '#334155', display: 'block', marginBottom: '4px' }}>
+                      Business Type
+                    </label>
+                    <select
+                      value={cardBusinessType}
+                      onChange={(e) => setCardBusinessType(e.target.value)}
+                      style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }}
+                    >
+                      <option>Retail Shop</option>
+                      <option>Restaurant / Cafe / Pub</option>
+                      <option>Hair & Beauty Salon</option>
+                      <option>Trades & Services</option>
+                      <option>Taxi & Transport</option>
+                      <option>Online & E-commerce</option>
+                    </select>
+                  </div>
+                  {cardError && (
+                    <p style={{ margin: 0, fontSize: '0.85rem', color: '#dc2626', fontWeight: 600 }}>{cardError}</p>
+                  )}
+                  <button type="submit" className="btn-hero-action">
+                    Compare Card Machines Deals <ArrowRight size={18} />
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={handlePostcodeSubmit} className="postcode-form">
+                  <PostcodeLocationPicker
+                    postcode={postcode}
+                    onPostcodeChange={setPostcode}
+                    selectedAddress={selectedAddress}
+                    onAddressChange={setSelectedAddress}
+                    customerType={activeTab === 'energy' ? customerType : 'residential'}
+                    label="Enter your UK Postcode to compare deals in your area"
+                    error={postcodeError}
+                    onClearError={() => setPostcodeError('')}
+                  />
 
-                <button type="submit" className="btn-hero-action">
-                  Compare {activeTab.charAt(0).toUpperCase() + activeTab.slice(1)} Deals <ArrowRight size={18} />
-                </button>
-              </form>
+                  <button type="submit" className="btn-hero-action">
+                    Compare {activeTab.charAt(0).toUpperCase() + activeTab.slice(1)} Deals <ArrowRight size={18} />
+                  </button>
+                </form>
+              )}
 
               <div className="calc-guarantee">
                 <Shield size={14} color="#00b050" /> Takes under 2 minutes • 100% Free Service
