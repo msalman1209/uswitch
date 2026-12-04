@@ -4,7 +4,7 @@ import sequelize from '../config/db';
 export class Comparison extends Model {
   public id!: number;
   public userId?: number | null;
-  public type!: 'energy' | 'broadband';
+  public type!: 'energy' | 'broadband' | 'sim' | 'mobile' | 'card-machine';
   public inputData!: any;
   public results!: any;
   public readonly createdAt!: Date;
@@ -31,7 +31,7 @@ Comparison.init(
       type: DataTypes.STRING,
       allowNull: false,
       validate: {
-        isIn: [['energy', 'broadband', 'sim', 'mobile']],
+        isIn: [['energy', 'broadband', 'sim', 'mobile', 'card-machine']],
       },
     },
     inputData: {
