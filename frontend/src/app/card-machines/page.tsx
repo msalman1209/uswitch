@@ -269,35 +269,93 @@ export default function CardMachinesPage() {
         position: 'relative'
       }}>
         <div className="container" style={{ maxWidth: '1100px' }}>
-          <div style={{ maxWidth: '780px', margin: '0 auto', textAlign: 'center' }}>
-            <div style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '8px',
-              background: 'rgba(255, 255, 255, 0.1)',
-              padding: '6px 14px',
-              borderRadius: '999px',
-              fontSize: '0.825rem',
-              fontWeight: 600,
-              color: '#a78bfa',
-              marginBottom: '20px',
-              border: '1px solid rgba(255, 255, 255, 0.15)'
-            }}>
-              <CreditCard size={15} /> UK Merchant Services & POS Comparison
+          <div className="hero-grid">
+            <div>
+              <div style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                background: 'rgba(255, 255, 255, 0.1)',
+                padding: '6px 14px',
+                borderRadius: '999px',
+                fontSize: '0.825rem',
+                fontWeight: 600,
+                color: '#a78bfa',
+                marginBottom: '20px',
+                border: '1px solid rgba(255, 255, 255, 0.15)'
+              }}>
+                <CreditCard size={15} /> UK Merchant Services & POS Comparison
+              </div>
+
+              <h1 style={{ fontSize: 'clamp(2rem, 4vw, 3rem)', fontWeight: 800, lineHeight: 1.15, marginBottom: '16px', color: '#ffffff' }}>
+                Cut your card machine fees. <span style={{ color: '#00b050' }}>Boost your margins.</span>
+              </h1>
+
+              <p style={{ fontSize: '1.05rem', color: '#cbd5e1', lineHeight: 1.6, marginBottom: '28px' }}>
+                Compare top UK countertop, portable, and mobile card readers. Slash transaction rates from <strong style={{ color: '#ffffff' }}>0.29%</strong>, enjoy <strong style={{ color: '#ffffff' }}>10am next-day settlement</strong>, and eliminate hidden merchant fees.
+              </p>
+
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '20px', color: '#cbd5e1', fontSize: '0.875rem', fontWeight: 600 }}>
+                <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><CheckCircle2 size={16} color="#00b050" /> Next-Day Settlement</span>
+                <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><CheckCircle2 size={16} color="#00b050" /> Contactless, Apple & Google Pay</span>
+                <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><CheckCircle2 size={16} color="#00b050" /> No Hidden PCI / Exit Fees</span>
+              </div>
             </div>
 
-            <h1 style={{ fontSize: 'clamp(2rem, 4vw, 3rem)', fontWeight: 800, lineHeight: 1.15, marginBottom: '16px' }}>
-              Cut your card machine fees. <span style={{ color: '#00b050' }}>Boost your margins.</span>
-            </h1>
-
-            <p style={{ fontSize: '1.05rem', color: '#cbd5e1', lineHeight: 1.6, marginBottom: '28px' }}>
-              Compare top UK countertop, portable, and mobile card readers. Slash transaction rates from <strong style={{ color: '#ffffff' }}>0.29%</strong>, enjoy <strong style={{ color: '#ffffff' }}>10am next-day settlement</strong>, and eliminate hidden merchant fees.
-            </p>
-
-            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '20px', color: '#cbd5e1', fontSize: '0.875rem', fontWeight: 600 }}>
-              <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><CheckCircle2 size={16} color="#00b050" /> Next-Day Settlement</span>
-              <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><CheckCircle2 size={16} color="#00b050" /> Contactless, Apple & Google Pay</span>
-              <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><CheckCircle2 size={16} color="#00b050" /> No Hidden PCI / Exit Fees</span>
+            {/* Cost Calculator — in the hero so the comparison starts on the main page */}
+            <div className="hero-calc-card">
+              <h2 style={{ fontSize: '1.15rem', fontWeight: 800, color: '#0f172a', marginBottom: '6px' }}>
+                Work out your cheapest machine
+              </h2>
+              <p style={{ fontSize: '0.875rem', color: '#64748b', marginBottom: '18px' }}>
+                Enter your card turnover and we will estimate each terminal&apos;s monthly cost and rank them cheapest first — like MoneySuperMarket&apos;s comparison.
+              </p>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
+                <div>
+                  <label style={{ fontSize: '0.8rem', fontWeight: 700, color: '#334155', display: 'block', marginBottom: '4px' }}>
+                    Monthly Card Turnover (£)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={turnover}
+                    onChange={(e) => setTurnover(Number(e.target.value) || 0)}
+                    style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.9rem' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.8rem', fontWeight: 700, color: '#334155', display: 'block', marginBottom: '4px' }}>
+                    Average Transaction Value (£)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={avgTxn}
+                    onChange={(e) => setAvgTxn(Number(e.target.value) || 1)}
+                    style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.9rem' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.8rem', fontWeight: 700, color: '#334155', display: 'block', marginBottom: '4px' }}>
+                    Business Type
+                  </label>
+                  <select
+                    value={calcBusinessType}
+                    onChange={(e) => setCalcBusinessType(e.target.value)}
+                    style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }}
+                  >
+                    <option>Retail Shop</option>
+                    <option>Restaurant / Cafe / Pub</option>
+                    <option>Hair & Beauty Salon</option>
+                    <option>Trades & Services</option>
+                    <option>Taxi & Transport</option>
+                    <option>Online & E-commerce</option>
+                  </select>
+                </div>
+              </div>
+              <p style={{ fontSize: '0.78rem', color: '#94a3b8', marginTop: '12px', marginBottom: 0 }}>
+                Estimates use the headline rates shown. Interchange-plus rates exclude interchange costs, and monthly fees marked &ldquo;custom&rdquo; are not included — your actual rate may vary.
+              </p>
             </div>
           </div>
         </div>
@@ -363,69 +421,6 @@ export default function CardMachinesPage() {
           >
             <Sparkles size={16} /> Get Custom Merchant Quote
           </button>
-        </div>
-
-        {/* Cost Calculator */}
-        <div style={{
-          background: '#ffffff',
-          borderRadius: '16px',
-          padding: '24px',
-          boxShadow: '0 4px 20px rgba(0,0,0,0.06)',
-          marginBottom: '28px',
-          border: '1px solid #e2e8f0'
-        }}>
-          <h2 style={{ fontSize: '1.15rem', fontWeight: 800, color: '#0f172a', marginBottom: '6px' }}>
-            Work out your cheapest machine
-          </h2>
-          <p style={{ fontSize: '0.875rem', color: '#64748b', marginBottom: '18px' }}>
-            Enter your card turnover and we will estimate each terminal&apos;s monthly cost and rank them cheapest first — like MoneySuperMarket&apos;s comparison.
-          </p>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
-            <div>
-              <label style={{ fontSize: '0.8rem', fontWeight: 700, color: '#334155', display: 'block', marginBottom: '4px' }}>
-                Monthly Card Turnover (£)
-              </label>
-              <input
-                type="number"
-                min={0}
-                value={turnover}
-                onChange={(e) => setTurnover(Number(e.target.value) || 0)}
-                style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.9rem' }}
-              />
-            </div>
-            <div>
-              <label style={{ fontSize: '0.8rem', fontWeight: 700, color: '#334155', display: 'block', marginBottom: '4px' }}>
-                Average Transaction Value (£)
-              </label>
-              <input
-                type="number"
-                min={1}
-                value={avgTxn}
-                onChange={(e) => setAvgTxn(Number(e.target.value) || 1)}
-                style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.9rem' }}
-              />
-            </div>
-            <div>
-              <label style={{ fontSize: '0.8rem', fontWeight: 700, color: '#334155', display: 'block', marginBottom: '4px' }}>
-                Business Type
-              </label>
-              <select
-                value={calcBusinessType}
-                onChange={(e) => setCalcBusinessType(e.target.value)}
-                style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }}
-              >
-                <option>Retail Shop</option>
-                <option>Restaurant / Cafe / Pub</option>
-                <option>Hair & Beauty Salon</option>
-                <option>Trades & Services</option>
-                <option>Taxi & Transport</option>
-                <option>Online & E-commerce</option>
-              </select>
-            </div>
-          </div>
-          <p style={{ fontSize: '0.78rem', color: '#94a3b8', marginTop: '12px', marginBottom: 0 }}>
-            Estimates use the headline rates shown. Interchange-plus rates exclude interchange costs, and monthly fees marked &ldquo;custom&rdquo; are not included — your actual rate may vary.
-          </p>
         </div>
 
         {/* Deals Cards List */}
