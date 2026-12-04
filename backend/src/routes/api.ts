@@ -410,7 +410,7 @@ const MOCK_MOBILE_DEALS = [
 const recentComparisonLeads: Array<{
   id: string | number;
   userId: number | null;
-  type: 'energy';
+  type: 'energy' | 'broadband' | 'card-machine';
   inputData: Record<string, any>;
   results: Record<string, any>;
   createdAt: string;
@@ -512,6 +512,49 @@ async function persistEnergyComparison(params: {
   }
 }
 
+async function persistComparison(params: {
+  userId: number | null;
+  type: 'energy' | 'broadband' | 'card-machine';
+  inputData: Record<string, any>;
+  results: Record<string, any>;
+}): Promise<number | string> {
+  try {
+    const comparison = await Comparison.create({
+      userId: params.userId,
+      type: params.type,
+      inputData: params.inputData,
+      results: params.results
+    });
+    return comparison.id;
+  } catch (dbErr: any) {
+    console.warn('Comparison DB save fallback:', dbErr?.message || dbErr);
+    const fallbackId = `comp_${Date.now()}`;
+    recentComparisonLeads.unshift({
+      id: fallbackId,
+      userId: params.userId,
+      type: params.type,
+      inputData: params.inputData,
+      results: params.results,
+      createdAt: new Date().toISOString()
+    });
+    if (recentComparisonLeads.length > 100) {
+      recentComparisonLeads.length = 100;
+    }
+    return fallbackId;
+  }
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function isValidLeadContact(body: any): string | null {
+  if (!body || typeof body !== 'object') return 'Lead details are required.';
+  if (!body.contactName || !String(body.contactName).trim()) return 'Please enter your name.';
+  if (!body.customerEmail || !EMAIL_RE.test(String(body.customerEmail).trim())) return 'Please enter a valid email address.';
+  const phoneDigits = String(body.contactPhone || '').replace(/\D/g, '');
+  if (phoneDigits.length < 7) return 'Please enter a valid phone number.';
+  return null;
+}
+
 export async function runEnergyComparison(req: AuthRequest, res: Response) {
   return createJellyfishSearch(req, res);
 }
@@ -528,7 +571,7 @@ export async function runBroadbandComparison(req: AuthRequest, res: Response) {
     const inputData = { postcode, currentProvider, contractStatus };
     const results = { deals };
 
-    const comparison = await Comparison.create({
+    const comparisonId = await persistComparison({
       userId: req.user ? req.user.id : null,
       type: 'broadband',
       inputData,
@@ -536,7 +579,7 @@ export async function runBroadbandComparison(req: AuthRequest, res: Response) {
     });
 
     return res.json({
-      comparisonId: comparison.id,
+      comparisonId,
       inputData,
       results
     });
@@ -545,6 +588,136 @@ export async function runBroadbandComparison(req: AuthRequest, res: Response) {
   }
 }
 router.post('/comparisons/broadband', optionalAuth, runBroadbandComparison);
+
+// Save a broadband lead (name + email + phone) against the chosen deal.
+// Guests can submit — no login required. If comparisonId matches the earlier
+// anonymous search row, the contact details are attached to that row instead
+// of creating a second one.
+export async function saveBroadbandLead(req: AuthRequest, res: Response) {
+  const body = req.body || {};
+  const contactError = isValidLeadContact(body);
+  if (contactError) {
+    return res.status(400).json({ error: contactError });
+  }
+  if (!body.postcode) {
+    return res.status(400).json({ error: 'Postcode is required.' });
+  }
+
+  const costMonthly = Number(body.costMonthly) || 0;
+  const setupCost = Number(body.setupCost) || 0;
+  const chosenDeal = {
+    providerName: body.providerName || null,
+    planName: body.planName || null,
+    costMonthly,
+    costAnnual: costMonthly * 12 + setupCost,
+    savingAnnual: null,
+    speedMbps: body.speedMbps != null ? Number(body.speedMbps) : null,
+    contractLength: body.contractLength != null ? Number(body.contractLength) : null,
+    setupCost
+  };
+  const inputData = {
+    postcode: body.postcode,
+    address: body.address || null,
+    customerEmail: String(body.customerEmail).trim(),
+    contactName: String(body.contactName).trim(),
+    contactPhone: String(body.contactPhone).trim(),
+    providerName: body.providerName || null,
+    planName: body.planName || null,
+    costMonthly,
+    speedMbps: chosenDeal.speedMbps,
+    contractLength: chosenDeal.contractLength,
+    setupCost,
+    currentProvider: body.currentProvider || null,
+    contractStatus: body.contractStatus || null,
+    leadSource: 'broadband-results'
+  };
+  const results = { deals: [chosenDeal], lead: true };
+
+  // Attach to the earlier search row when we can find it.
+  const comparisonId = body.comparisonId;
+  if (comparisonId != null && String(comparisonId) !== '') {
+    try {
+      const existing = await Comparison.findByPk(comparisonId as any);
+      if (existing) {
+        const prevInput = (existing as any).inputData || {};
+        const prevResults = (existing as any).results || {};
+        await (existing as any).update({
+          inputData: { ...prevInput, ...inputData },
+          results: { ...prevResults, deals: [chosenDeal], lead: true }
+        });
+        return res.json({ success: true, comparisonId: (existing as any).id, message: 'Thanks — we will be in touch shortly.' });
+      }
+    } catch (dbErr: any) {
+      console.warn('Broadband lead attach fallback:', dbErr?.message || dbErr);
+    }
+    const memoryRow = recentComparisonLeads.find((item) => String(item.id) === String(comparisonId));
+    if (memoryRow) {
+      memoryRow.inputData = { ...memoryRow.inputData, ...inputData };
+      memoryRow.results = { ...memoryRow.results, deals: [chosenDeal], lead: true };
+      return res.json({ success: true, comparisonId: memoryRow.id, message: 'Thanks — we will be in touch shortly.' });
+    }
+  }
+
+  const savedId = await persistComparison({
+    userId: req.user ? req.user.id : null,
+    type: 'broadband',
+    inputData,
+    results
+  });
+  return res.json({ success: true, comparisonId: savedId, message: 'Thanks — we will be in touch shortly.' });
+}
+router.post('/comparisons/broadband/lead', optionalAuth, saveBroadbandLead);
+
+// Save a card-machine lead (name + email + phone) against the chosen terminal.
+// Guests can submit — no login required.
+export async function saveCardMachineLead(req: AuthRequest, res: Response) {
+  const body = req.body || {};
+  const contactError = isValidLeadContact(body);
+  if (contactError) {
+    return res.status(400).json({ error: contactError });
+  }
+  if (!body.businessName || !String(body.businessName).trim()) {
+    return res.status(400).json({ error: 'Please enter your business name.' });
+  }
+
+  const estMonthlyCost = body.estMonthlyCost != null ? Number(body.estMonthlyCost) : null;
+  const chosenDeal = {
+    providerName: body.providerName || null,
+    planName: body.terminalName || body.planName || null,
+    costMonthly: estMonthlyCost,
+    costAnnual: estMonthlyCost != null ? Math.round(estMonthlyCost * 12 * 100) / 100 : null,
+    savingAnnual: null,
+    estMonthlyCost,
+    rate: body.rate || null,
+    monthlyFee: body.monthlyFee || null
+  };
+  const inputData = {
+    customerEmail: String(body.customerEmail).trim(),
+    contactName: String(body.contactName).trim(),
+    contactPhone: String(body.contactPhone).trim(),
+    businessName: String(body.businessName).trim(),
+    businessType: body.businessType || null,
+    monthlyTurnover: body.monthlyTurnover || null,
+    monthlyTurnoverValue: body.monthlyTurnoverValue != null ? Number(body.monthlyTurnoverValue) : null,
+    avgTransactionValue: body.avgTransactionValue != null ? Number(body.avgTransactionValue) : null,
+    providerName: body.providerName || null,
+    terminalName: body.terminalName || body.planName || null,
+    rate: body.rate || null,
+    monthlyFee: body.monthlyFee || null,
+    estMonthlyCost,
+    leadSource: 'card-machines'
+  };
+  const results = { deals: [chosenDeal], lead: true };
+
+  const savedId = await persistComparison({
+    userId: req.user ? req.user.id : null,
+    type: 'card-machine',
+    inputData,
+    results
+  });
+  return res.json({ success: true, comparisonId: savedId, message: 'Thanks — we will be in touch shortly.' });
+}
+router.post('/comparisons/card-machines/lead', optionalAuth, saveCardMachineLead);
 
 export async function runSimComparison(req: AuthRequest, res: Response) {
   const { postcode, currentProvider, contractStatus } = req.body;
@@ -2949,12 +3122,13 @@ function formatComparisonLead(record: any) {
 
   return {
     id: record.id,
+    type: record.type || 'energy',
     createdAt: record.createdAt,
     customerType: isCommercial ? 'business' : 'residential',
     isBusiness: isCommercial,
-    email: input.customerEmail || user?.email || null,
-    userName: fullName || input.signatoryName || null,
-    phone: user?.phone || null,
+    email: input.customerEmail || input.email || user?.email || null,
+    userName: fullName || input.signatoryName || input.contactName || null,
+    phone: input.contactPhone || input.phone || user?.phone || null,
     userId: record.userId ?? null,
     postcode: input.postcode || null,
     address: input.address || null,
@@ -2981,11 +3155,17 @@ function formatComparisonLead(record: any) {
     dealsCount: deals.length,
     topDeal: topDeal
       ? {
-          supplierName: topDeal.supplierName,
+          supplierName: topDeal.supplierName || topDeal.providerName || null,
+          providerName: topDeal.providerName || topDeal.supplierName || null,
           planName: topDeal.planName,
           costMonthly: topDeal.costMonthly,
           costAnnual: topDeal.costAnnual,
-          savingAnnual: topDeal.savingAnnual
+          savingAnnual: topDeal.savingAnnual,
+          estMonthlyCost: topDeal.estMonthlyCost ?? topDeal.costMonthly ?? null,
+          speedMbps: topDeal.speedMbps ?? null,
+          contractLength: topDeal.contractLength ?? null,
+          rate: topDeal.rate ?? null,
+          monthlyFee: topDeal.monthlyFee ?? null
         }
       : null,
     savedDeals: savedDeals.map((d: any) => ({
@@ -3037,7 +3217,7 @@ export async function getAdminLeads(req: AuthRequest, res: Response) {
 
   try {
     dbRows = await Comparison.findAll({
-      where: { type: 'energy' },
+      where: { type: ['energy', 'broadband', 'card-machine'] },
       include: [
         { model: User, as: 'user', attributes: ['id', 'email', 'firstName', 'lastName', 'phone'] },
         { model: SavedDeal, as: 'savedDeals', attributes: ['id', 'supplierName', 'planName', 'costMonthly', 'costAnnual', 'savingAnnual', 'status', 'createdAt'] }
