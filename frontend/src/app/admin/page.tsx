@@ -20,6 +20,8 @@ import {
   CheckCircle2,
   Clock,
   Sparkles,
+  Phone,
+  Wifi,
 } from 'lucide-react';
 
 import { API_BASE, parseJsonResponse } from '@/lib/api';
@@ -38,6 +40,7 @@ interface SavedDealSummary {
 
 interface AdminLead {
   id: number | string;
+  type?: 'energy' | 'broadband' | 'card-machine';
   createdAt?: string;
   customerType: 'residential' | 'business';
   isBusiness: boolean;
@@ -70,10 +73,16 @@ interface AdminLead {
   dealsCount: number;
   topDeal: {
     supplierName: string;
+    providerName?: string | null;
     planName: string;
     costMonthly: number;
     costAnnual: number;
     savingAnnual: number;
+    estMonthlyCost?: number | null;
+    speedMbps?: number | null;
+    contractLength?: number | null;
+    rate?: string | null;
+    monthlyFee?: string | null;
   } | null;
   savedDeals: SavedDealSummary[];
   inputData?: Record<string, any>;
@@ -133,6 +142,7 @@ export default function AdminLeadsPage() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | 'residential' | 'business' | 'with_email'>('all');
+  const [categoryFilter, setCategoryFilter] = useState<'all' | 'energy' | 'broadband' | 'card-machine'>('all');
   const [expandedId, setExpandedId] = useState<string | number | null>(null);
 
   const fetchLeads = useCallback(async (overrideAdminKey?: string) => {
@@ -214,6 +224,8 @@ export default function AdminLeadsPage() {
   const filteredLeads = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return leads.filter((lead) => {
+      const category = lead.type || 'energy';
+      if (categoryFilter !== 'all' && category !== categoryFilter) return false;
       if (typeFilter === 'residential' && lead.isBusiness) return false;
       if (typeFilter === 'business' && !lead.isBusiness) return false;
       if (typeFilter === 'with_email' && !lead.email) return false;
@@ -221,6 +233,7 @@ export default function AdminLeadsPage() {
       if (!q) return true;
       const haystack = [
         lead.email,
+        lead.phone,
         lead.userName,
         lead.postcode,
         lead.address,
@@ -230,6 +243,10 @@ export default function AdminLeadsPage() {
         lead.businessName,
         lead.paymentMethod,
         lead.propertySize,
+        lead.inputData?.providerName,
+        lead.inputData?.terminalName,
+        lead.inputData?.businessType,
+        lead.inputData?.monthlyTurnover,
       ]
         .filter(Boolean)
         .join(' ')
@@ -237,14 +254,16 @@ export default function AdminLeadsPage() {
 
       return haystack.includes(q);
     });
-  }, [leads, searchQuery, typeFilter]);
+  }, [leads, searchQuery, typeFilter, categoryFilter]);
 
   const stats = useMemo(() => {
     const total = leads.length;
-    const home = leads.filter((l) => !l.isBusiness).length;
-    const business = leads.filter((l) => l.isBusiness).length;
+    const home = leads.filter((l) => (!l.type || l.type === 'energy') && !l.isBusiness).length;
+    const business = leads.filter((l) => (!l.type || l.type === 'energy') && l.isBusiness).length;
+    const broadband = leads.filter((l) => l.type === 'broadband').length;
+    const cardMachine = leads.filter((l) => l.type === 'card-machine').length;
     const withEmail = leads.filter((l) => Boolean(l.email)).length;
-    return { total, home, business, withEmail };
+    return { total, home, business, broadband, cardMachine, withEmail };
   }, [leads]);
 
   return (
@@ -264,10 +283,10 @@ export default function AdminLeadsPage() {
               <ShieldCheck size={14} /> ADMIN PORTAL
             </div>
             <h1 style={{ fontSize: '1.9rem', fontWeight: 800, margin: 0, letterSpacing: '-0.02em' }}>
-              Customer Leads &amp; Energy Selections
+              Customer Leads &amp; Comparisons
             </h1>
             <p style={{ color: '#cbd5e1', marginTop: '6px', marginBottom: 0, fontSize: '0.95rem' }}>
-              Every home &amp; business comparison quote with captured email and full journey selections.
+              Every energy, broadband &amp; card-machine comparison with captured email, phone and full selections.
             </p>
           </div>
 
@@ -400,6 +419,8 @@ export default function AdminLeadsPage() {
                 { label: 'Emails Captured', value: stats.withEmail, color: '#00b050' },
                 { label: 'Home Energy Leads', value: stats.home, color: '#0284c7' },
                 { label: 'Business Energy Leads', value: stats.business, color: '#7c3aed' },
+                { label: 'Broadband Leads', value: stats.broadband, color: '#ea580c' },
+                { label: 'Card Machine Leads', value: stats.cardMachine, color: '#be185d' },
               ].map((card) => (
                 <div
                   key={card.label}
@@ -481,6 +502,36 @@ export default function AdminLeadsPage() {
                   </span>
                 )}
               </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', flexBasis: '100%' }}>
+                <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#64748b' }}>Category:</span>
+                {[
+                  { key: 'all', label: 'All Categories' },
+                  { key: 'energy', label: 'Energy' },
+                  { key: 'broadband', label: 'Broadband' },
+                  { key: 'card-machine', label: 'Card Machines' },
+                ].map((tab) => {
+                  const active = categoryFilter === tab.key;
+                  return (
+                    <button
+                      key={tab.key}
+                      onClick={() => setCategoryFilter(tab.key as any)}
+                      style={{
+                        padding: '8px 14px',
+                        borderRadius: '999px',
+                        border: active ? '1px solid #00b050' : '1px solid #cbd5e1',
+                        background: active ? '#00b050' : '#ffffff',
+                        color: active ? '#ffffff' : '#334155',
+                        fontWeight: 700,
+                        fontSize: '0.84rem',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             {fetchError && (
@@ -551,6 +602,42 @@ export default function AdminLeadsPage() {
                             {lead.isBusiness ? 'Business' : 'Home Energy'}
                           </span>
 
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                              background: lead.type === 'broadband' ? '#fff7ed' : lead.type === 'card-machine' ? '#fdf2f8' : '#eef2ff',
+                              color: lead.type === 'broadband' ? '#9a3412' : lead.type === 'card-machine' ? '#9d174d' : '#3730a3',
+                              padding: '5px 11px',
+                              borderRadius: '999px',
+                              fontWeight: 700,
+                              fontSize: '0.8rem',
+                            }}
+                          >
+                            {lead.type === 'broadband' ? 'Broadband' : lead.type === 'card-machine' ? 'Card Machines' : 'Energy'}
+                          </span>
+
+                          {lead.phone && (
+                            <span
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '7px',
+                                background: '#eff6ff',
+                                color: '#1e40af',
+                                border: '1px solid #bfdbfe',
+                                padding: '6px 12px',
+                                borderRadius: '10px',
+                                fontWeight: 700,
+                                fontSize: '0.92rem',
+                              }}
+                            >
+                              <Phone size={15} />
+                              {lead.phone}
+                            </span>
+                          )}
+
                           {lead.userName && (
                             <span style={{ fontSize: '0.86rem', color: '#334155', fontWeight: 600 }}>
                               {lead.userName}
@@ -566,6 +653,8 @@ export default function AdminLeadsPage() {
                         </div>
                       </div>
 
+                      {(!lead.type || lead.type === 'energy') && (
+                      <>
                       {/* Selection Grid */}
                       <div
                         style={{
@@ -650,6 +739,81 @@ export default function AdminLeadsPage() {
                           )}
                         </div>
                       </div>
+                      </>
+                      )}
+
+                      {/* Broadband / Card Machine lead details */}
+                      {lead.type && lead.type !== 'energy' && (
+                        <div
+                          style={{
+                            display: 'grid',
+                            gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                            gap: '14px',
+                            marginTop: '16px',
+                          }}
+                        >
+                          <div style={{ background: '#f8fafc', borderRadius: '10px', padding: '12px 14px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+                              <Mail size={13} /> Contact
+                            </div>
+                            <div style={{ marginTop: '4px', fontWeight: 700, color: '#0f172a', fontSize: '0.92rem' }}>
+                              {lead.userName || '—'}
+                            </div>
+                            <div style={{ fontSize: '0.83rem', color: '#475569', marginTop: '2px' }}>
+                              {lead.email || 'No email'}{lead.phone ? ` · ${lead.phone}` : ''}
+                            </div>
+                          </div>
+                          {lead.type === 'broadband' ? (
+                            <>
+                              <div style={{ background: '#f8fafc', borderRadius: '10px', padding: '12px 14px' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+                                  <Wifi size={13} /> Broadband Deal
+                                </div>
+                                <div style={{ marginTop: '4px', fontWeight: 700, color: '#0f172a', fontSize: '0.92rem' }}>
+                                  {(lead.topDeal?.providerName || lead.topDeal?.supplierName || '—')} — {lead.topDeal?.planName || '—'}
+                                </div>
+                                <div style={{ fontSize: '0.83rem', color: '#00b050', fontWeight: 700, marginTop: '2px' }}>
+                                  {lead.topDeal ? `£${Number(lead.topDeal.costMonthly).toFixed(2)}/mo · ${lead.topDeal.speedMbps ?? '—'} Mbps · ${lead.topDeal.contractLength ?? '—'} months` : '—'}
+                                </div>
+                              </div>
+                              <div style={{ background: '#f8fafc', borderRadius: '10px', padding: '12px 14px' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+                                  <MapPin size={13} /> Postcode &amp; Address
+                                </div>
+                                <div style={{ marginTop: '4px', fontWeight: 700, color: '#0f172a', fontSize: '0.94rem' }}>{lead.postcode || '—'}</div>
+                                <div style={{ fontSize: '0.83rem', color: '#475569', marginTop: '2px' }}>{lead.address || 'No street selected'}</div>
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              <div style={{ background: '#f8fafc', borderRadius: '10px', padding: '12px 14px' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+                                  <CreditCard size={13} /> Chosen Terminal
+                                </div>
+                                <div style={{ marginTop: '4px', fontWeight: 700, color: '#0f172a', fontSize: '0.92rem' }}>
+                                  {(lead.topDeal?.providerName || lead.topDeal?.supplierName || '—')} — {lead.topDeal?.planName || '—'}
+                                </div>
+                                <div style={{ fontSize: '0.83rem', color: '#00b050', fontWeight: 700, marginTop: '2px' }}>
+                                  {lead.topDeal?.estMonthlyCost != null ? `Est. £${Number(lead.topDeal.estMonthlyCost).toFixed(2)}/mo` : '—'}
+                                  {lead.topDeal?.rate ? ` · ${lead.topDeal.rate}` : ''}
+                                </div>
+                              </div>
+                              <div style={{ background: '#f8fafc', borderRadius: '10px', padding: '12px 14px' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+                                  <Building size={13} /> Business &amp; Turnover
+                                </div>
+                                <div style={{ marginTop: '4px', fontWeight: 700, color: '#0f172a', fontSize: '0.92rem' }}>
+                                  {lead.businessName || lead.inputData?.businessName || '—'}
+                                </div>
+                                <div style={{ fontSize: '0.83rem', color: '#475569', marginTop: '2px' }}>
+                                  {lead.inputData?.businessType || '—'} · Turnover {lead.inputData?.monthlyTurnover || (lead.inputData?.monthlyTurnoverValue != null ? `£${Number(lead.inputData.monthlyTurnoverValue).toLocaleString()}/mo` : '—')}
+                                  {lead.inputData?.avgTransactionValue != null ? ` · Avg txn £${lead.inputData.avgTransactionValue}` : ''}
+                                </div>
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      )}
 
                       {/* Business Metadata if Business */}
                       {lead.isBusiness && (lead.businessName || lead.companyNumber || lead.sector) && (
