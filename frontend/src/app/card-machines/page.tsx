@@ -7,6 +7,8 @@ import {
   Sparkles, Wifi, BatteryCharging, Clock, ChevronDown, Check, Building
 } from 'lucide-react';
 
+import { API_BASE } from '@/lib/api';
+
 interface CardDeal {
   id: string;
   name: string;
@@ -16,6 +18,10 @@ interface CardDeal {
   badge?: string;
   rate: string;
   monthlyFee: string;
+  // Numeric values used by the cost calculator (headline rates as shown above).
+  ratePct: number;
+  ratePerTxnPence: number;
+  monthlyFeeGbp: number | null; // null = fee on application (not a fixed amount)
   payoutTime: string;
   contract: string;
   connectivity: string;
@@ -37,6 +43,9 @@ const CARD_DEALS: CardDeal[] = [
     popular: true,
     rate: 'From 0.40% + 3p',
     monthlyFee: '£20/mo',
+    ratePct: 0.40,
+    ratePerTxnPence: 3,
+    monthlyFeeGbp: 20,
     payoutTime: '10:00 AM Next Day (inc. Weekends)',
     contract: '1 Month Rolling (No Lock-in)',
     connectivity: 'Free 4G SIM + Dual-Band Wi-Fi',
@@ -59,6 +68,9 @@ const CARD_DEALS: CardDeal[] = [
     badge: 'Best For Busy Retail',
     rate: 'From 0.35% Interchange+',
     monthlyFee: '£29/mo',
+    ratePct: 0.35,
+    ratePerTxnPence: 0,
+    monthlyFeeGbp: 29,
     payoutTime: 'Next Working Day',
     contract: '12 Months Fixed Rate',
     connectivity: 'Ethernet + Wi-Fi',
@@ -81,6 +93,9 @@ const CARD_DEALS: CardDeal[] = [
     badge: 'Enterprise Grade',
     rate: 'From 0.29% + Interchange',
     monthlyFee: 'Custom tailored',
+    ratePct: 0.29,
+    ratePerTxnPence: 0,
+    monthlyFeeGbp: null,
     payoutTime: 'Next Working Day',
     contract: 'Flexible options',
     connectivity: '4G Roaming + Wi-Fi + IP',
@@ -103,6 +118,9 @@ const CARD_DEALS: CardDeal[] = [
     badge: 'Zero Monthly Fee',
     rate: '1.75% Flat Rate',
     monthlyFee: '£0 / month',
+    ratePct: 1.75,
+    ratePerTxnPence: 0,
+    monthlyFeeGbp: 0,
     payoutTime: '1 - 2 Business Days',
     contract: 'Pay As You Go (No Contract)',
     connectivity: 'Integrated 4G SIM + Wi-Fi',
@@ -125,6 +143,9 @@ const CARD_DEALS: CardDeal[] = [
     badge: 'Best For New Businesses',
     rate: '1.50% Flat Rate',
     monthlyFee: '£0 / month',
+    ratePct: 1.50,
+    ratePerTxnPence: 0,
+    monthlyFeeGbp: 0,
     payoutTime: 'Next Business Day',
     contract: 'No Contract Lock-in',
     connectivity: 'Free 4G Connectivity Included',
@@ -155,20 +176,86 @@ export default function CardMachinesPage() {
     monthlyTurnover: '£10k - £25k',
     businessType: 'Retail'
   });
+  const [quoteError, setQuoteError] = useState('');
+  const [quoteSubmitting, setQuoteSubmitting] = useState(false);
 
-  const filteredDeals = filterType === 'All' 
-    ? CARD_DEALS 
+  // Comparison calculator — monthly card turnover & average transaction value
+  const [turnover, setTurnover] = useState<number>(10000);
+  const [avgTxn, setAvgTxn] = useState<number>(25);
+  const [calcBusinessType, setCalcBusinessType] = useState('Retail Shop');
+
+  // Estimated monthly cost from the headline rate + monthly fee.
+  // Interchange-plus rates exclude interchange costs, so this is an estimate.
+  const estimateMonthlyCost = (deal: CardDeal): number => {
+    const t = turnover > 0 ? turnover : 0;
+    const a = avgTxn > 0 ? avgTxn : 1;
+    const txns = t / a;
+    const fee = deal.monthlyFeeGbp ?? 0;
+    return Math.round((t * deal.ratePct / 100 + txns * deal.ratePerTxnPence / 100 + fee) * 100) / 100;
+  };
+
+  const filteredDeals = filterType === 'All'
+    ? CARD_DEALS
     : CARD_DEALS.filter(d => d.type === filterType || d.typeLabel.includes(filterType));
+
+  const sortedDeals = [...filteredDeals]
+    .map((d) => ({ ...d, estMonthly: estimateMonthlyCost(d) }))
+    .sort((a, b) => a.estMonthly - b.estMonthly);
+  const cheapestId = sortedDeals.length > 0 ? sortedDeals[0].id : null;
 
   const handleOpenQuote = (deal?: CardDeal) => {
     setSelectedDealForQuote(deal || null);
     setQuoteSubmitted(false);
+    setQuoteError('');
+    setFormData((prev) => ({ ...prev, businessType: calcBusinessType }));
     setQuoteModalOpen(true);
   };
 
-  const handleQuoteSubmit = (e: React.FormEvent) => {
+  const handleQuoteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setQuoteSubmitted(true);
+    const email = formData.email.trim();
+    const phone = formData.phone.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setQuoteError('Please enter a valid email address.');
+      return;
+    }
+    if (phone.replace(/\D/g, '').length < 7) {
+      setQuoteError('Please enter a valid phone number.');
+      return;
+    }
+    setQuoteSubmitting(true);
+    setQuoteError('');
+    try {
+      const response = await fetch(`${API_BASE}/comparisons/card-machines/lead`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          businessName: formData.businessName.trim(),
+          contactName: formData.contactName.trim(),
+          customerEmail: email,
+          contactPhone: phone,
+          businessType: formData.businessType,
+          monthlyTurnover: formData.monthlyTurnover,
+          monthlyTurnoverValue: turnover,
+          avgTransactionValue: avgTxn,
+          providerName: selectedDealForQuote?.provider || null,
+          terminalName: selectedDealForQuote?.name || null,
+          rate: selectedDealForQuote?.rate || null,
+          monthlyFee: selectedDealForQuote?.monthlyFee || null,
+          estMonthlyCost: selectedDealForQuote ? estimateMonthlyCost(selectedDealForQuote) : null
+        })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setQuoteError(data?.error || 'Could not save your request. Please try again.');
+        return;
+      }
+      setQuoteSubmitted(true);
+    } catch {
+      setQuoteError('Network error. Please check your connection and try again.');
+    } finally {
+      setQuoteSubmitting(false);
+    }
   };
 
   return (
@@ -278,9 +365,72 @@ export default function CardMachinesPage() {
           </button>
         </div>
 
+        {/* Cost Calculator */}
+        <div style={{
+          background: '#ffffff',
+          borderRadius: '16px',
+          padding: '24px',
+          boxShadow: '0 4px 20px rgba(0,0,0,0.06)',
+          marginBottom: '28px',
+          border: '1px solid #e2e8f0'
+        }}>
+          <h2 style={{ fontSize: '1.15rem', fontWeight: 800, color: '#0f172a', marginBottom: '6px' }}>
+            Work out your cheapest machine
+          </h2>
+          <p style={{ fontSize: '0.875rem', color: '#64748b', marginBottom: '18px' }}>
+            Enter your card turnover and we will estimate each terminal&apos;s monthly cost and rank them cheapest first — like MoneySuperMarket&apos;s comparison.
+          </p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
+            <div>
+              <label style={{ fontSize: '0.8rem', fontWeight: 700, color: '#334155', display: 'block', marginBottom: '4px' }}>
+                Monthly Card Turnover (£)
+              </label>
+              <input
+                type="number"
+                min={0}
+                value={turnover}
+                onChange={(e) => setTurnover(Number(e.target.value) || 0)}
+                style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.9rem' }}
+              />
+            </div>
+            <div>
+              <label style={{ fontSize: '0.8rem', fontWeight: 700, color: '#334155', display: 'block', marginBottom: '4px' }}>
+                Average Transaction Value (£)
+              </label>
+              <input
+                type="number"
+                min={1}
+                value={avgTxn}
+                onChange={(e) => setAvgTxn(Number(e.target.value) || 1)}
+                style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.9rem' }}
+              />
+            </div>
+            <div>
+              <label style={{ fontSize: '0.8rem', fontWeight: 700, color: '#334155', display: 'block', marginBottom: '4px' }}>
+                Business Type
+              </label>
+              <select
+                value={calcBusinessType}
+                onChange={(e) => setCalcBusinessType(e.target.value)}
+                style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }}
+              >
+                <option>Retail Shop</option>
+                <option>Restaurant / Cafe / Pub</option>
+                <option>Hair & Beauty Salon</option>
+                <option>Trades & Services</option>
+                <option>Taxi & Transport</option>
+                <option>Online & E-commerce</option>
+              </select>
+            </div>
+          </div>
+          <p style={{ fontSize: '0.78rem', color: '#94a3b8', marginTop: '12px', marginBottom: 0 }}>
+            Estimates use the headline rates shown. Interchange-plus rates exclude interchange costs, and monthly fees marked &ldquo;custom&rdquo; are not included — your actual rate may vary.
+          </p>
+        </div>
+
         {/* Deals Cards List */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          {filteredDeals.map((deal) => (
+          {sortedDeals.map((deal) => (
             <div
               key={deal.id}
               style={{
@@ -365,13 +515,18 @@ export default function CardMachinesPage() {
                   background: '#f8fafc',
                   padding: '20px',
                   borderRadius: '12px',
-                  border: '1px solid #e2e8f0',
+                  border: deal.id === cheapestId ? '2px solid #00b050' : '1px solid #e2e8f0',
                   textAlign: 'center',
                   display: 'flex',
                   flexDirection: 'column',
                   justifyContent: 'center',
                   gap: '10px'
                 }}>
+                  {deal.id === cheapestId && (
+                    <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#16a34a', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                      ★ Cheapest for you
+                    </span>
+                  )}
                   <div>
                     <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
                       Transaction Fee
@@ -379,6 +534,13 @@ export default function CardMachinesPage() {
                     <div style={{ fontSize: '1.45rem', fontWeight: 900, color: '#00b050' }}>
                       {deal.rate}
                     </div>
+                  </div>
+
+                  <div style={{ fontSize: '0.85rem', color: '#0f172a', fontWeight: 700 }}>
+                    Est. £{deal.estMonthly.toFixed(2)}/mo at £{turnover.toLocaleString()} turnover
+                    {deal.monthlyFeeGbp === null && (
+                      <span style={{ display: 'block', fontSize: '0.75rem', color: '#64748b', fontWeight: 600 }}>+ monthly fee on application</span>
+                    )}
                   </div>
 
                   <div style={{ fontSize: '0.8rem', color: '#64748b' }}>
@@ -646,8 +808,13 @@ export default function CardMachinesPage() {
                     />
                   </div>
 
+                  {quoteError && (
+                    <p style={{ margin: 0, fontSize: '0.85rem', color: '#dc2626', fontWeight: 600 }}>{quoteError}</p>
+                  )}
+
                   <button
                     type="submit"
+                    disabled={quoteSubmitting}
                     style={{
                       width: '100%',
                       padding: '14px',
@@ -662,7 +829,7 @@ export default function CardMachinesPage() {
                       marginTop: '6px'
                     }}
                   >
-                    Submit & Reveal Custom Rates →
+                    {quoteSubmitting ? 'Saving...' : 'Submit & Reveal Custom Rates →'}
                   </button>
                 </form>
               </>
