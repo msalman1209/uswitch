@@ -22,11 +22,16 @@ interface CardDeal {
   ratePct: number;
   ratePerTxnPence: number;
   monthlyFeeGbp: number | null; // null = fee on application (not a fixed amount)
+  // Optional calculator rules, applied in estimateMonthlyCost.
+  minMonthlyGbp?: number; // floor on the estimated monthly cost (e.g. a processing minimum)
+  lowVolumeFeeGbp?: number; // extra fee charged when turnover is below lowVolumeThresholdGbp
+  lowVolumeThresholdGbp?: number;
+  quoteOnly?: boolean; // no published rate — show "quote only", exclude from cheapest ranking
   payoutTime: string;
   contract: string;
   connectivity: string;
-  rating: number;
-  reviews: string;
+  rating?: number; // omitted when no reliable rating is published
+  reviews?: string;
   features: string[];
   bestFor: string;
   popular?: boolean;
@@ -34,130 +39,132 @@ interface CardDeal {
 
 const CARD_DEALS: CardDeal[] = [
   {
-    id: 'dojo-go',
-    name: 'Dojo Go 4G + Wi-Fi',
+    id: 'dojo-go-max',
+    name: 'Dojo Go Max',
     provider: 'Dojo',
     type: 'Portable',
     typeLabel: 'Portable & Mobile',
-    badge: 'Fastest Payout in UK',
+    badge: 'Best Blended Rate',
     popular: true,
-    rate: 'From 0.40% + 3p',
-    monthlyFee: '£20/mo',
-    ratePct: 0.40,
-    ratePerTxnPence: 3,
-    monthlyFeeGbp: 20,
-    payoutTime: '10:00 AM Next Day (inc. Weekends)',
-    contract: '1 Month Rolling (No Lock-in)',
-    connectivity: 'Free 4G SIM + Dual-Band Wi-Fi',
-    rating: 4.9,
-    reviews: '18,500+ Reviews',
+    rate: '1.2% blended',
+    monthlyFee: '£0/mo',
+    ratePct: 1.2,
+    ratePerTxnPence: 5,
+    monthlyFeeGbp: 0,
+    payoutTime: 'Next day, 7 days a week',
+    contract: '12 months, then rolling',
+    connectivity: 'Free 4G SIM + Wi-Fi',
+    rating: 4.2,
+    reviews: 'Trustpilot',
     features: [
-      'Built-in thermal receipt printer',
-      'All-day battery life (10+ hours)',
-      'Accepts Apple Pay, Google Pay, Amex & Visa/Mastercard',
-      'Up to £3,000 buyout of your existing provider contract'
+      'Go Max £149 upfront or £25/mo; Pocket £239 or £20/mo; Wired £179 or £15/mo',
+      '1.2% applies under £100k/year card turnover — custom rate above',
+      'Accepts Amex, Apple Pay & Google Pay',
+      'Essential plan free; Plus plan £11.99/mo for new customers'
     ],
     bestFor: 'Restaurants, Cafes, Pubs, Retail & Mobile Traders'
   },
   {
-    id: 'barclaycard-smartpay',
-    name: 'Barclaycard Smartpay Touch',
-    provider: 'Barclaycard',
-    type: 'Countertop',
-    typeLabel: 'Countertop & POS',
-    badge: 'Best For Busy Retail',
-    rate: 'From 0.35% Interchange+',
-    monthlyFee: '£29/mo',
-    ratePct: 0.35,
+    id: 'teya-pro',
+    name: 'Teya Pro',
+    provider: 'Teya',
+    type: 'Portable',
+    typeLabel: 'Portable & Mobile',
+    badge: 'No Monthly Fee',
+    rate: 'From 1.59%',
+    monthlyFee: '£0/mo',
+    ratePct: 1.59,
     ratePerTxnPence: 0,
-    monthlyFeeGbp: 29,
-    payoutTime: 'Next Working Day',
-    contract: '12 Months Fixed Rate',
-    connectivity: 'Ethernet + Wi-Fi',
-    rating: 4.7,
-    reviews: '12,200+ Reviews',
+    monthlyFeeGbp: 0,
+    lowVolumeFeeGbp: 29.99,
+    lowVolumeThresholdGbp: 2500,
+    payoutTime: 'Next day by 9am (incl. weekends)',
+    contract: 'No lock-in',
+    connectivity: '4G SIM + Wi-Fi',
+    rating: 3.9,
+    reviews: 'Editor rating',
     features: [
-      'Integrated touchscreen point-of-sale terminal',
-      'Real-time product inventory & stock management',
-      'Robust metal base with customer-facing display',
-      'Dedicated UK merchant support helpline'
+      'Free Teya Business Account included (0.5% cashback on card spending)',
+      'Terminals from £89 + VAT (Teya Lite) or £179 + VAT (Teya Pro)',
+      '1.90% on business, international & Amex cards',
+      '£29.99 fee in months under £2,500 card turnover'
     ],
-    bestFor: 'High-street stores, busy boutiques & supermarkets'
+    bestFor: 'Cafes, salons, market traders & small retailers'
   },
   {
-    id: 'worldpay-terminal',
-    name: 'Worldpay Axium DX8000',
-    provider: 'Worldpay',
-    type: 'Countertop',
-    typeLabel: 'Countertop & Portable',
-    badge: 'Enterprise Grade',
-    rate: 'From 0.29% + Interchange',
-    monthlyFee: 'Custom tailored',
-    ratePct: 0.29,
+    id: 'paynt-terminal',
+    name: 'Paynt Card Terminal',
+    provider: 'Paynt',
+    type: 'Portable',
+    typeLabel: 'Portable & Mobile',
+    badge: 'Rates on Application',
+    rate: 'Custom rate',
+    monthlyFee: 'On application',
+    ratePct: 0,
     ratePerTxnPence: 0,
     monthlyFeeGbp: null,
-    payoutTime: 'Next Working Day',
-    contract: 'Flexible options',
-    connectivity: '4G Roaming + Wi-Fi + IP',
-    rating: 4.6,
-    reviews: '24,000+ Reviews',
+    quoteOnly: true,
+    payoutTime: 'Per your agreement',
+    contract: 'Per agreement',
+    connectivity: '4G + Wi-Fi (terminal dependent)',
     features: [
-      'Accepts global currencies & international cards (UnionPay, JCB, Diners)',
-      'PCI DSS compliance assistance included',
-      'Multi-till integration for multi-lane checkout',
-      '24/7 UK emergency terminal replacement service'
+      'Card terminals, SoftPOS & mobile payments',
+      'Virtual terminal, payment links & recurring payments',
+      'Payment gateway, APIs & e-commerce plugins',
+      'Free setup and support on the e-commerce gateway'
     ],
-    bestFor: 'Established businesses, multi-branch & franchise stores'
+    bestFor: 'Retail, hospitality & service businesses'
   },
   {
-    id: 'zettle-terminal',
-    name: 'Zettle by PayPal Terminal',
-    provider: 'PayPal Zettle',
-    type: 'Mobile',
-    typeLabel: 'Mobile Reader',
-    badge: 'Zero Monthly Fee',
-    rate: '1.75% Flat Rate',
-    monthlyFee: '£0 / month',
-    ratePct: 1.75,
+    id: 'shift4-one',
+    name: 'Shift4 One (SkyTab Solo)',
+    provider: 'Shift4',
+    type: 'Portable',
+    typeLabel: 'Portable & Mobile',
+    badge: 'Free First Terminal',
+    rate: '1.25% blended',
+    monthlyFee: '£0/mo',
+    ratePct: 1.25,
     ratePerTxnPence: 0,
     monthlyFeeGbp: 0,
-    payoutTime: '1 - 2 Business Days',
-    contract: 'Pay As You Go (No Contract)',
-    connectivity: 'Integrated 4G SIM + Wi-Fi',
-    rating: 4.8,
-    reviews: '31,000+ Reviews',
+    minMonthlyGbp: 25,
+    payoutTime: 'Next-day payouts',
+    contract: '18 months, no early exit fees',
+    connectivity: 'Built-in 4G + Wi-Fi',
+    rating: 4.5,
+    reviews: '1,461 Trustpilot reviews',
     features: [
-      'No monthly rental or maintenance fees',
-      'Built-in touchscreen — no phone or tablet needed',
-      'Barcode scanning via camera for swift checkout',
-      'Free cloud analytics & sales reporting app'
+      'First terminal free; extra terminals £14/mo',
+      '1.25% under £10k/mo turnover; Amex 1.9%; custom above £10k',
+      '£25 monthly processing minimum (card fees count towards it)',
+      'No rental, no PCI charge, no hidden fees'
     ],
-    bestFor: 'Startups, market stalls, beauty salons & sole traders'
+    bestFor: 'Takeaways, chippies, showmen & busy counters'
   },
   {
-    id: 'tide-reader-plus',
-    name: 'Tide Card Reader Plus',
-    provider: 'Tide Business',
-    type: 'Mobile',
-    typeLabel: 'Mobile & Portable',
-    badge: 'Best For New Businesses',
-    rate: '1.50% Flat Rate',
-    monthlyFee: '£0 / month',
-    ratePct: 1.50,
+    id: 'zeller-terminal-2',
+    name: 'Zeller Terminal 2',
+    provider: 'Zeller',
+    type: 'Countertop',
+    typeLabel: 'Countertop & Portable',
+    badge: 'Same-Day Settlement',
+    rate: '1.3% flat',
+    monthlyFee: '£0/mo',
+    ratePct: 1.3,
     ratePerTxnPence: 0,
     monthlyFeeGbp: 0,
-    payoutTime: 'Next Business Day',
-    contract: 'No Contract Lock-in',
-    connectivity: 'Free 4G Connectivity Included',
-    rating: 4.7,
-    reviews: '9,800+ Reviews',
+    payoutTime: 'Same day to Zeller Account; next business day to bank',
+    contract: 'No contract',
+    connectivity: 'Wi-Fi, 4G SIM, Ethernet & dock',
+    rating: 4.2,
+    reviews: 'Editor rating',
     features: [
-      'Free Tide UK Business Bank Account included',
-      'Integrated auto-invoicing and bookkeeping sync',
-      'Optional dock with thermal printer attachment',
-      'Tap to Pay on iPhone support supported'
+      'Terminal 2 £149 + VAT; Terminal 1x with printer £99 + VAT',
+      '1.99% on Amex, business & international cards; MOTO 1.5%',
+      'Free POS Lite, split payments, tipping & digital receipts',
+      'No monthly fee, no minimum volume, no chargeback fee'
     ],
-    bestFor: 'Tradespeople, mobile mechanics, contractors & pop-ups'
+    bestFor: 'Cafes, counters, salons & small retailers'
   }
 ];
 
@@ -203,13 +210,21 @@ export default function CardMachinesPage() {
   }, []);
 
   // Estimated monthly cost from the headline rate + monthly fee.
-  // Interchange-plus rates exclude interchange costs, so this is an estimate.
-  const estimateMonthlyCost = (deal: CardDeal): number => {
+  // Quote-only deals (no published rate) return null and are ranked last.
+  // Teya's £29.99 low-volume fee and Shift4's £25 processing minimum are applied.
+  const estimateMonthlyCost = (deal: CardDeal): number | null => {
+    if (deal.quoteOnly) return null;
     const t = turnover > 0 ? turnover : 0;
     const a = avgTxn > 0 ? avgTxn : 1;
     const txns = t / a;
-    const fee = deal.monthlyFeeGbp ?? 0;
-    return Math.round((t * deal.ratePct / 100 + txns * deal.ratePerTxnPence / 100 + fee) * 100) / 100;
+    let cost = t * deal.ratePct / 100 + txns * deal.ratePerTxnPence / 100 + (deal.monthlyFeeGbp ?? 0);
+    if (deal.lowVolumeFeeGbp != null && deal.lowVolumeThresholdGbp != null && t < deal.lowVolumeThresholdGbp) {
+      cost += deal.lowVolumeFeeGbp;
+    }
+    if (deal.minMonthlyGbp != null) {
+      cost = Math.max(cost, deal.minMonthlyGbp);
+    }
+    return Math.round(cost * 100) / 100;
   };
 
   const filteredDeals = filterType === 'All'
@@ -218,8 +233,11 @@ export default function CardMachinesPage() {
 
   const sortedDeals = [...filteredDeals]
     .map((d) => ({ ...d, estMonthly: estimateMonthlyCost(d) }))
-    .sort((a, b) => a.estMonthly - b.estMonthly);
-  const cheapestId = sortedDeals.length > 0 ? sortedDeals[0].id : null;
+    .sort((a, b) => (a.estMonthly ?? Infinity) - (b.estMonthly ?? Infinity));
+  const cheapestId = sortedDeals.find((d) => d.estMonthly !== null)?.id ?? null;
+
+  // Only offer filter buttons for terminal types we actually list.
+  const filterTypes = ['All', ...Array.from(new Set(CARD_DEALS.map((d) => d.type)))];
 
   const handleOpenQuote = (deal?: CardDeal) => {
     setSelectedDealForQuote(deal || null);
@@ -310,7 +328,7 @@ export default function CardMachinesPage() {
               </h1>
 
               <p style={{ fontSize: '1.05rem', color: '#cbd5e1', lineHeight: 1.6, marginBottom: '28px' }}>
-                Compare top UK countertop, portable, and mobile card readers. Slash transaction rates from <strong style={{ color: '#ffffff' }}>0.29%</strong>, enjoy <strong style={{ color: '#ffffff' }}>10am next-day settlement</strong>, and eliminate hidden merchant fees.
+                Compare the UK&apos;s top card machines from Teya, Dojo, Paynt, Shift4 and Zeller. Rates from <strong style={{ color: '#ffffff' }}>1.2%</strong> blended, with <strong style={{ color: '#ffffff' }}>next-day settlement</strong> and no hidden merchant fees.
               </p>
 
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '20px', color: '#cbd5e1', fontSize: '0.875rem', fontWeight: 600 }}>
@@ -389,7 +407,7 @@ export default function CardMachinesPage() {
                 </div>
               </div>
               <p style={{ fontSize: '0.78rem', color: '#94a3b8', marginTop: '12px', marginBottom: 0 }}>
-                Estimates use the headline rates shown. Interchange-plus rates exclude interchange costs, and monthly fees marked &ldquo;custom&rdquo; are not included — your actual rate may vary.
+                Estimates use the headline rates shown. Paynt is quote-only, so it has no estimate. Teya adds £29.99 in months under £2,500 turnover; Shift4 has a £25 monthly processing minimum. Your actual rate may vary.
               </p>
             </div>
           </div>
@@ -413,7 +431,7 @@ export default function CardMachinesPage() {
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <span style={{ fontWeight: 700, fontSize: '0.9rem', color: '#0f172a' }}>Filter by Type:</span>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-              {['All', 'Countertop', 'Portable', 'Mobile'].map((t) => (
+              {filterTypes.map((t) => (
                 <button
                   key={t}
                   type="button"
@@ -502,9 +520,11 @@ export default function CardMachinesPage() {
                     <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#8b5cf6', background: '#f5f3ff', padding: '3px 8px', borderRadius: '6px' }}>
                       {deal.typeLabel}
                     </span>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.8rem', color: '#64748b', fontWeight: 600 }}>
-                      <Star size={13} fill="#eab308" color="#eab308" /> {deal.rating} ({deal.reviews})
-                    </span>
+                    {deal.rating != null && (
+                      <span style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.8rem', color: '#64748b', fontWeight: 600 }}>
+                        <Star size={13} fill="#eab308" color="#eab308" /> {deal.rating} ({deal.reviews})
+                      </span>
+                    )}
                   </div>
 
                   <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: '#0f172a', marginBottom: '6px' }}>
@@ -567,14 +587,23 @@ export default function CardMachinesPage() {
                   </div>
 
                   <div style={{ fontSize: '0.85rem', color: '#0f172a', fontWeight: 700 }}>
-                    Est. £{deal.estMonthly.toFixed(2)}/mo at £{turnover.toLocaleString()} turnover
-                    {deal.monthlyFeeGbp === null && (
-                      <span style={{ display: 'block', fontSize: '0.75rem', color: '#64748b', fontWeight: 600 }}>+ monthly fee on application</span>
+                    {deal.quoteOnly || deal.estMonthly === null ? (
+                      <>Quote only — rate on application</>
+                    ) : (
+                      <>
+                        Est. £{deal.estMonthly.toFixed(2)}/mo at £{turnover.toLocaleString()} turnover
+                        {deal.monthlyFeeGbp === null && (
+                          <span style={{ display: 'block', fontSize: '0.75rem', color: '#64748b', fontWeight: 600 }}>+ monthly fee on application</span>
+                        )}
+                        {deal.lowVolumeFeeGbp != null && turnover < (deal.lowVolumeThresholdGbp ?? 0) && (
+                          <span style={{ display: 'block', fontSize: '0.75rem', color: '#64748b', fontWeight: 600 }}>incl. £{deal.lowVolumeFeeGbp.toFixed(2)} low-volume fee (turnover under £{(deal.lowVolumeThresholdGbp ?? 0).toLocaleString()})</span>
+                        )}
+                      </>
                     )}
                   </div>
 
                   <div style={{ fontSize: '0.8rem', color: '#64748b' }}>
-                    Terminal Rental: <strong style={{ color: '#0f172a' }}>{deal.monthlyFee}</strong> • {deal.contract}
+                    Monthly fee: <strong style={{ color: '#0f172a' }}>{deal.monthlyFee}</strong> • {deal.contract}
                   </div>
 
                   <button
@@ -619,26 +648,26 @@ export default function CardMachinesPage() {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '24px' }}>
             <div>
               <div style={{ fontWeight: 700, color: '#00b050', marginBottom: '6px' }}>
-                ✓ Wholesale Interchange-Plus Rates
+                ✓ Low Blended Rates
               </div>
               <p style={{ fontSize: '0.875rem', color: '#64748b', lineHeight: 1.5 }}>
-                Instead of paying 1.75% to 2.5% flat fees, high-volume UK businesses can drop transaction costs down to 0.29% + interchange, saving hundreds every month.
+                Rates from 1.2% blended (Dojo) to 1.59% flat (Teya) — a big drop from the 1.75% pay-as-you-go rates most small businesses pay.
               </p>
             </div>
             <div>
               <div style={{ fontWeight: 700, color: '#00b050', marginBottom: '6px' }}>
-                ✓ Rapid 10am Next-Day Payout
+                ✓ Next-Day Payouts
               </div>
               <p style={{ fontSize: '0.875rem', color: '#64748b', lineHeight: 1.5 }}>
-                Get your funds deposited 7 days a week, including Saturdays and Sundays, keeping your business cashflow healthy and predictable.
+                Most of our suppliers settle the next day, seven days a week — Zeller even settles the same day into its business account.
               </p>
             </div>
             <div>
               <div style={{ fontWeight: 700, color: '#00b050', marginBottom: '6px' }}>
-                ✓ Contract Buyout Support
+                ✓ No Monthly Fee Options
               </div>
               <p style={{ fontSize: '0.875rem', color: '#64748b', lineHeight: 1.5 }}>
-                Locked in with another provider? Many of our merchant partners offer up to £3,000 toward covering early cancellation fees.
+                Teya, Shift4 and Zeller charge £0 a month in plan fees — you only pay when you take a payment, with no rental on most plans.
               </p>
             </div>
           </div>
