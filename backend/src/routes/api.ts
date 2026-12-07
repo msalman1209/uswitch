@@ -991,7 +991,10 @@ async function resolveRegionalBenchmarkMpxn(postcode: string): Promise<{
   return {
     dnoRegion: regionLabel,
     benchmarkMpan: useNorthernMpan ? '1800033435829' : '1013080144169',
-    benchmarkMprn: '1537036501'
+    // Real meter verified via Xoserve Find My Supplier (FLAT B, 121 High Street,
+    // Bedford MK40 1NU — Octopus Energy / Cadent). The old demo MPRN 1537036501
+    // returned zero products from Medusa, so gas searches using it came back empty.
+    benchmarkMprn: '2972617602'
   };
 }
 
