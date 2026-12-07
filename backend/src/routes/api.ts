@@ -1026,8 +1026,14 @@ export async function createJellyfishSearch(req: AuthRequest, res: Response) {
     preferredTerm = 'all',
     mpan,
     mprn,
-    mpxn
+    mpxn,
+    creditsafeId
   } = req.body;
+
+  // Optional Creditsafe ID from a confirmed credit check (results page
+  // "credit-checked prices"). Forwarded to Medusa on POST /searches so
+  // the returned products carry the credit-checked price.
+  const cleanCreditsafeId = creditsafeId ? String(creditsafeId).trim() : undefined;
 
   try {
     if (!postcode) {
@@ -1145,7 +1151,8 @@ export async function createJellyfishSearch(req: AuthRequest, res: Response) {
               propertySize,
               annualElecKwh: elecUsage,
               mpxn: resolvedMpan,
-              commission: elecUplift.ratePence
+              commission: elecUplift.ratePence,
+              creditsafeId: cleanCreditsafeId
             });
             const elecSearchId = searchResp.id || searchResp.searchId || searchResp._id || null;
             if (elecSearchId) {
@@ -1192,7 +1199,8 @@ export async function createJellyfishSearch(req: AuthRequest, res: Response) {
               propertySize,
               annualGasKwh: gasUsage,
               mpxn: resolvedMprn,
-              commission: gasUplift.ratePence
+              commission: gasUplift.ratePence,
+              creditsafeId: cleanCreditsafeId
             });
             const gasSearchId = searchResp.id || searchResp.searchId || searchResp._id || null;
             if (gasSearchId) {
