@@ -449,7 +449,7 @@ function EnergyJourney() {
   };
 
   // Stepper definition (address is already selected on the landing page)
-  const STEP_TITLES = ['Fuel', 'Supplier', 'Billing', 'Your Bill', 'Usage', 'Tariffs'];
+  const STEP_TITLES = ['Fuel', 'Supplier', 'Billing', 'Usage', 'Tariffs'];
 
   // Handle Postcode update
   const handleSavePostcode = (e: React.FormEvent) => {
@@ -521,7 +521,7 @@ function EnergyJourney() {
         throw new Error(data?.error || 'Live Jellyfish tariff search failed.');
       }
       setComparisonResults(data);
-      setStep(6);
+      setStep(5);
     } catch (error: any) {
       console.error('Error running comparison:', error);
       alert(error?.message || 'Failed to connect to the live comparison engine. Please check connection.');
@@ -909,7 +909,7 @@ function EnergyJourney() {
   };
 
   // Helper selectors
-  const nextStep = () => setStep(prev => Math.min(prev + 1, 6));
+  const nextStep = () => setStep(prev => Math.min(prev + 1, 5));
   const prevStep = () => setStep(prev => Math.max(prev - 1, 1));
 
   // Filtered addresses for search
@@ -928,7 +928,7 @@ function EnergyJourney() {
       <div className="container">
 
         {/* TOP TRUST & PROGRESS HEADER */}
-        {step < 6 && (
+        {step < 5 && (
           <div className="stepper-container">
             <div className="step-count">Step {step} of {STEP_TITLES.length} · {STEP_TITLES[step - 1]}</div>
             {/* Stepper Bar */}
@@ -1309,7 +1309,9 @@ function EnergyJourney() {
         {/* ========================================================================= */}
         {/* STEP 4: YOUR BILL */}
         {/* ========================================================================= */}
-        {!loading && step === 4 && (
+        {/* "Your Bill" step temporarily disabled (Dec 2026, Muhammad).
+            To restore: remove this comment wrapper and re-add 'Your Bill' to STEP_TITLES.
+            Original code follows inside this comment.
           <div className="wizard-layout">
             <div className="wizard-card">
               <div className="wizard-header">
@@ -1317,7 +1319,6 @@ function EnergyJourney() {
                 <p>Tell us what you usually pay and we&apos;ll estimate your annual usage — no bill needed after this.</p>
               </div>
 
-              {/* Exact or estimated bill */}
               <label className="form-label">Is this amount from your actual bill, or your best guess?</label>
               <div style={{ display: 'flex', background: '#f1f5f9', padding: '4px', borderRadius: '999px', marginBottom: '24px' }}>
                 <button
@@ -1426,12 +1427,12 @@ function EnergyJourney() {
               </div>
             </div>
           </div>
-        )}
+        */}
 
         {/* ========================================================================= */}
-        {/* STEP 5: USAGE ESTIMATOR */}
+        {/* STEP 4: USAGE ESTIMATOR */}
         {/* ========================================================================= */}
-        {!loading && step === 5 && (
+        {!loading && step === 4 && (
           <div className="wizard-layout">
             <div className="wizard-card">
               <div className="wizard-header">
@@ -1813,9 +1814,9 @@ function EnergyJourney() {
         )}
 
         {/* ========================================================================= */}
-        {/* STEP 6: LIVE JELLYFISH RESULTS DASHBOARD */}
+        {/* STEP 5: LIVE JELLYFISH RESULTS DASHBOARD */}
         {/* ========================================================================= */}
-        {!loading && step === 6 && comparisonResults && (
+        {!loading && step === 5 && comparisonResults && (
           <div className="results-layout">
             
             {/* Header Results Summary Banner */}
