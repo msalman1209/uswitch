@@ -1997,7 +1997,7 @@ function EnergyJourney() {
                             className="form-control"
                             value={mprn}
                             onChange={(e) => setMprn(e.target.value)}
-                            placeholder="e.g. 1537036501"
+                            placeholder="e.g. 2972617602"
                             maxLength={12}
                           />
                         </div>
