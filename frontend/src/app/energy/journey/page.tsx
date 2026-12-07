@@ -1958,6 +1958,11 @@ function EnergyJourney() {
                     </span>
                   </div>
                 )}
+                {comparisonResults.results.deals.length > 0 && comparisonResults.results.fuelStatus && (['electricity', 'gas'] as const).filter((f) => (fuelType === 'both' || fuelType === f) && comparisonResults.results.fuelStatus[f]?.searched && comparisonResults.results.fuelStatus[f]?.deals === 0).map((f) => (
+                  <div key={f} style={{ background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: '12px', padding: '10px 14px', marginBottom: '12px', fontSize: '0.85rem', color: '#92400e' }}>
+                    <strong style={{ textTransform: 'capitalize' }}>{f}</strong>: {comparisonResults.results.fuelStatus[f]?.error || 'no tariffs returned for this meter.'} Try your real {f === 'gas' ? 'MPRN' : 'MPAN'} on the Usage step for exact-meter quotes.
+                  </div>
+                ))}
                 {comparisonResults.results.deals.length === 0 ? (
                   <div style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '18px', padding: '28px', textAlign: 'left' }}>
                     <h3 style={{ margin: '0 0 8px', fontSize: '1.2rem', fontWeight: 800, color: 'var(--brand-primary)' }}>
