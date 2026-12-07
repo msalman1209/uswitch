@@ -1114,6 +1114,13 @@ export async function createJellyfishSearch(req: AuthRequest, res: Response) {
     let deals: any[] = [];
     let isLiveJellyfish = false;
     let apiErrorNotice: string | null = null;
+    // Per-fuel diagnostics: a fuel that returns nothing must not fail silently
+    // (e.g. electricity deals show while gas quietly returns none).
+    const fuelStatus: Record<string, { searched: boolean; deals: number; error: string | null }> = {
+      electricity: { searched: false, deals: 0, error: null },
+      gas: { searched: false, deals: 0, error: null }
+    };
+    let fuelNotice: string | null = null;
 
     const wantsElec = fuelType === 'electricity' || fuelType === 'both';
     const wantsGas = fuelType === 'gas' || fuelType === 'both';
@@ -1123,6 +1130,7 @@ export async function createJellyfishSearch(req: AuthRequest, res: Response) {
       const tasks: Array<Promise<void>> = [];
 
       if (wantsElec && resolvedMpan) {
+        fuelStatus.electricity.searched = true;
         tasks.push((async () => {
           try {
             const searchResp = await jellyfishService.createSearch({
@@ -1141,6 +1149,7 @@ export async function createJellyfishSearch(req: AuthRequest, res: Response) {
               searchIds.electricity = elecSearchId;
               searchId = searchId || elecSearchId;
               const rawDeals = await jellyfishService.getSearchResults(elecSearchId);
+              fuelStatus.electricity.deals = Array.isArray(rawDeals) ? rawDeals.length : 0;
               if (Array.isArray(rawDeals) && rawDeals.length > 0) {
                 isLiveJellyfish = true;
                 for (const item of rawDeals) {
@@ -1161,12 +1170,14 @@ export async function createJellyfishSearch(req: AuthRequest, res: Response) {
             }
           } catch (err: any) {
             apiErrorNotice = err.message || 'Jellyfish electricity search failed';
+            fuelStatus.electricity.error = apiErrorNotice;
             console.warn('Jellyfish electricity search notice:', apiErrorNotice);
           }
         })());
       }
 
       if (wantsGas && resolvedMprn) {
+        fuelStatus.gas.searched = true;
         tasks.push((async () => {
           try {
             const searchResp = await jellyfishService.createSearch({
@@ -1185,6 +1196,7 @@ export async function createJellyfishSearch(req: AuthRequest, res: Response) {
               searchIds.gas = gasSearchId;
               searchId = searchId || gasSearchId;
               const rawDeals = await jellyfishService.getSearchResults(gasSearchId);
+              fuelStatus.gas.deals = Array.isArray(rawDeals) ? rawDeals.length : 0;
               if (Array.isArray(rawDeals) && rawDeals.length > 0) {
                 isLiveJellyfish = true;
                 for (const item of rawDeals) {
@@ -1205,12 +1217,21 @@ export async function createJellyfishSearch(req: AuthRequest, res: Response) {
             }
           } catch (err: any) {
             apiErrorNotice = err.message || 'Jellyfish gas search failed';
+            fuelStatus.gas.error = apiErrorNotice;
             console.warn('Jellyfish gas search notice:', apiErrorNotice);
           }
         })());
       }
 
       await Promise.all(tasks);
+      const fuelNoticeParts: string[] = [];
+      if (wantsElec && fuelStatus.electricity.searched && fuelStatus.electricity.deals === 0) {
+        fuelNoticeParts.push(fuelStatus.electricity.error ? `Electricity: ${fuelStatus.electricity.error}` : 'Electricity: no tariffs returned for this meter.');
+      }
+      if (wantsGas && fuelStatus.gas.searched && fuelStatus.gas.deals === 0) {
+        fuelNoticeParts.push(fuelStatus.gas.error ? `Gas: ${fuelStatus.gas.error}` : 'Gas: no tariffs returned for this meter.');
+      }
+      fuelNotice = fuelNoticeParts.length > 0 ? fuelNoticeParts.join(' ') : null;
     } else if (!hasRelevantMpxn) {
       apiErrorNotice = 'Electricity MPAN (13 digits) or Gas MPRN (6–12 digits) is required by Jellyfish Energy to quote live tariffs.';
     } else {
@@ -1275,8 +1296,9 @@ export async function createJellyfishSearch(req: AuthRequest, res: Response) {
       dnoRegion: regional.dnoRegion,
       volumeTier: volumeTierSummary,
       isLiveJellyfish,
+      fuelStatus,
       requiresMpxn: deals.length === 0 && !hasRelevantMpxn,
-      notice: deals.length === 0 ? apiErrorNotice : null,
+      notice: deals.length === 0 ? (apiErrorNotice || fuelNotice) : fuelNotice,
       searchIds,
       isBusiness: isCommercial
     };
@@ -1296,12 +1318,13 @@ export async function createJellyfishSearch(req: AuthRequest, res: Response) {
       businessName: businessName || null,
       volumeTier: volumeTierSummary,
       isLiveJellyfish,
+      fuelStatus,
       quoteMode,
       dnoRegion: regional.dnoRegion,
       availableTerms,
       preferredTerm,
       requiresMpxn: deals.length === 0 && !hasRelevantMpxn,
-      notice: deals.length === 0 ? apiErrorNotice : null,
+      notice: deals.length === 0 ? (apiErrorNotice || fuelNotice) : fuelNotice,
       inputData,
       results
     });
