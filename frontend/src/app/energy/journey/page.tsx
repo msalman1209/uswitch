@@ -183,6 +183,16 @@ function EnergyJourney() {
   const [creditCheckCheckedAt, setCreditCheckCheckedAt] = useState<string | null>(null);
   const [creditsafeId, setCreditsafeId] = useState('');
 
+  // Results-page pricing choice (business only): standard prices vs
+  // credit-checked prices. The credit flow reuses the same Companies
+  // House check as the switch modal — confirming here means the modal
+  // does not ask again. creditPricesApplied tracks whether the tariffs
+  // currently shown came from a credit-price re-run, and with which
+  // Creditsafe ID ('' = confirmed, but no ID supplied).
+  const [pricingMode, setPricingMode] = useState<'standard' | 'credit'>('standard');
+  const [creditPricesApplied, setCreditPricesApplied] = useState(false);
+  const [appliedCreditsafeId, setAppliedCreditsafeId] = useState('');
+
   // Switch modal steps: 1 Review deal, 2 Your details, 3 Sign & confirm.
   const [modalStep, setModalStep] = useState<1 | 2 | 3>(1);
   const modalContentRef = useRef<HTMLDivElement | null>(null);
@@ -461,13 +471,13 @@ function EnergyJourney() {
   };
 
   // Run Energy Comparison (Jellyfish Medusa API)
-  const handleRunComparison = async () => {
+  const handleRunComparison = async (opts?: { useCreditPrice?: boolean }): Promise<boolean> => {
     const trimmedEmail = switchEmail.trim();
     if (customerType === 'residential') {
       const isValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail);
       if (!isValidEmail) {
         setUsageEmailError('Please enter a valid email address to view your personalised tariffs.');
-        return;
+        return false;
       }
     }
     setUsageEmailError('');
@@ -477,6 +487,11 @@ function EnergyJourney() {
     // page and would otherwise be off-screen until the step changes.
     window.scrollTo(0, 0);
     document.documentElement.scrollTop = 0;
+    // Credit-checked prices: only when the user chose them on the results
+    // page AND the company is confirmed. Medusa applies the Creditsafe ID
+    // to the search when one is supplied.
+    const creditPriceRequested = opts?.useCreditPrice ?? (pricingMode === 'credit' && creditCheckConfirmed);
+    const sendCreditsafeId = creditPriceRequested ? (creditsafeId.trim() || undefined) : undefined;
     try {
       const payload = {
         postcode,
@@ -504,7 +519,8 @@ function EnergyJourney() {
         preferredTerm: selectedTerm,
         mpan: mpan.replace(/\D/g, '') || undefined,
         mprn: mprn.replace(/\D/g, '') || undefined,
-        fuelType
+        fuelType,
+        creditsafeId: sendCreditsafeId
       };
 
       const response = await fetch(`${API_BASE}/energy/jellyfish/search`, {
@@ -522,9 +538,11 @@ function EnergyJourney() {
       }
       setComparisonResults(data);
       setStep(5);
+      return true;
     } catch (error: any) {
       console.error('Error running comparison:', error);
       alert(error?.message || 'Failed to connect to the live comparison engine. Please check connection.');
+      return false;
     } finally {
       setLoading(false);
     }
@@ -840,6 +858,8 @@ function EnergyJourney() {
     setCreditCheckResult(null);
     setCreditCheckConfirmed(false);
     setCreditCheckCheckedAt(null);
+    setCreditPricesApplied(false);
+    setAppliedCreditsafeId('');
     try {
       const resp = await fetch(`${API_BASE}/energy/jellyfish/credit-check`, {
         method: 'POST',
@@ -853,6 +873,31 @@ function EnergyJourney() {
       setCreditCheckError(err?.message || 'Could not check the company. Please try again.');
     } finally {
       setCreditCheckLoading(false);
+    }
+  };
+
+  // Results page: re-run the search with the confirmed credit check
+  // attached (the Creditsafe ID is forwarded to Medusa when supplied).
+  const handleUpdateCreditPrices = async () => {
+    const ok = await handleRunComparison({ useCreditPrice: true });
+    if (ok) {
+      setCreditPricesApplied(true);
+      setAppliedCreditsafeId(creditsafeId.trim());
+    }
+  };
+
+  // Results page: back to standard prices — re-run without the credit
+  // check so the tariffs go back to standard Medusa rates.
+  const handlePricingModeStandard = async () => {
+    if (!creditPricesApplied) {
+      setPricingMode('standard');
+      return;
+    }
+    const ok = await handleRunComparison({ useCreditPrice: false });
+    if (ok) {
+      setPricingMode('standard');
+      setCreditPricesApplied(false);
+      setAppliedCreditsafeId('');
     }
   };
 
@@ -1802,7 +1847,7 @@ function EnergyJourney() {
                   <ChevronLeft size={16} /> Back
                 </button>
                 <button 
-                  onClick={handleRunComparison} 
+                  onClick={() => handleRunComparison()} 
                   className="btn-primary"
                   style={{ fontSize: '1.05rem', padding: '14px 32px' }}
                 >
@@ -1964,6 +2009,132 @@ function EnergyJourney() {
                     <strong style={{ textTransform: 'capitalize' }}>{f}</strong>: {comparisonResults.results.fuelStatus[f]?.error || 'no tariffs returned for this meter.'} Try your real {f === 'gas' ? 'MPRN' : 'MPAN'} on the Usage step for exact-meter quotes.
                   </div>
                 ))}
+                {/* Pricing choice (business only): standard vs credit-checked prices */}
+                {customerType === 'business' && (
+                  <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '16px 18px', marginBottom: '14px' }}>
+                    <h3 style={{ margin: '0 0 4px', fontSize: '1.05rem', fontWeight: 800, color: 'var(--brand-primary)' }}>Choose your pricing</h3>
+                    <p style={{ margin: '0 0 12px', fontSize: '0.85rem', color: '#64748b' }}>
+                      Medusa gives a slightly lower price after a credit check, and a confirmed active LTD skips the one-month pre-live upfront payment.
+                    </p>
+                    {creditPricesApplied && creditCheckResult && (
+                      <div style={{ background: '#f0fdf4', border: '1px solid #86efac', borderRadius: '10px', padding: '10px 12px', marginBottom: '12px', fontSize: '0.85rem', color: '#15803d', fontWeight: 700 }}>
+                        ✓ {appliedCreditsafeId
+                          ? `Showing credit-checked prices (Creditsafe) for ${creditCheckResult.companyName}`
+                          : `Company confirmed — ${creditCheckResult.companyName}. Standard rates shown; the confirmed check is saved for switching.`}
+                      </div>
+                    )}
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
+                      <button
+                        type="button"
+                        onClick={handlePricingModeStandard}
+                        style={{
+                          textAlign: 'left', padding: '12px 14px', borderRadius: '12px', cursor: 'pointer',
+                          border: pricingMode === 'standard' ? '2px solid #001f44' : '1px solid #cbd5e1',
+                          background: pricingMode === 'standard' ? '#f8fafc' : '#ffffff'
+                        }}
+                      >
+                        <span style={{ display: 'block', fontSize: '0.92rem', fontWeight: 800, color: '#0f172a' }}>Standard prices</span>
+                        <span style={{ display: 'block', fontSize: '0.8rem', color: '#64748b', marginTop: '2px' }}>Without credit check — standard Medusa rates.</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPricingMode('credit')}
+                        style={{
+                          textAlign: 'left', padding: '12px 14px', borderRadius: '12px', cursor: 'pointer',
+                          border: pricingMode === 'credit' ? '2px solid #15803d' : '1px solid #cbd5e1',
+                          background: pricingMode === 'credit' ? '#f0fdf4' : '#ffffff'
+                        }}
+                      >
+                        <span style={{ display: 'block', fontSize: '0.92rem', fontWeight: 800, color: '#0f172a' }}>Credit-checked prices</span>
+                        <span style={{ display: 'block', fontSize: '0.8rem', color: '#64748b', marginTop: '2px' }}>Usually lower for LTD companies, and no pre-live upfront payment.</span>
+                      </button>
+                    </div>
+                    {pricingMode === 'credit' && (
+                      <div style={{ marginTop: '14px', borderTop: '1px solid #e2e8f0', paddingTop: '14px' }}>
+                        <label className="form-label" style={{ fontSize: '0.85rem' }}>Company Number (CRN)</label>
+                        <div style={{ display: 'flex', gap: '8px' }}>
+                          <input
+                            type="text"
+                            className="form-control"
+                            value={companyNumber}
+                            onChange={(e) => { setCompanyNumber(e.target.value); setCreditCheckResult(null); setCreditCheckConfirmed(false); setCreditCheckError(null); setCreditPricesApplied(false); setAppliedCreditsafeId(''); }}
+                            placeholder="e.g. 12345678"
+                            style={{ flex: 1 }}
+                          />
+                          <button
+                            type="button"
+                            onClick={handleCreditCheck}
+                            disabled={creditCheckLoading || !companyNumber.trim()}
+                            style={{
+                              whiteSpace: 'nowrap', padding: '0 14px', borderRadius: '8px', border: '1px solid #1e40af',
+                              background: creditCheckLoading || !companyNumber.trim() ? '#e2e8f0' : '#1e40af',
+                              color: creditCheckLoading || !companyNumber.trim() ? '#64748b' : '#fff',
+                              fontWeight: 700, fontSize: '0.82rem',
+                              cursor: creditCheckLoading || !companyNumber.trim() ? 'not-allowed' : 'pointer'
+                            }}
+                          >
+                            {creditCheckLoading ? 'Checking…' : 'Check company'}
+                          </button>
+                        </div>
+                        {creditCheckError && (
+                          <p style={{ margin: '10px 0 0', fontSize: '0.85rem', color: '#b91c1c' }}>{creditCheckError}</p>
+                        )}
+                        {creditCheckResult && !creditCheckConfirmed && creditCheckResult.companyStatus === 'active' && (
+                          <div style={{ marginTop: '12px', padding: '12px 14px', borderRadius: '10px', border: '1px solid #bfdbfe', background: '#eff6ff' }}>
+                            <p style={{ margin: '0 0 4px', fontSize: '0.9rem', fontWeight: 800, color: '#0f172a' }}>{creditCheckResult.companyName}</p>
+                            <p style={{ margin: '0 0 4px', fontSize: '0.82rem', color: '#475569' }}>{creditCheckResult.registeredOfficeAddress || 'No registered address on file'}</p>
+                            <p style={{ margin: '0 0 10px', fontSize: '0.8rem', color: '#475569' }}>
+                              Company No. {creditCheckResult.companyNumber}
+                              {' · '}Incorporated {creditCheckResult.dateOfCreation || '—'}
+                            </p>
+                            <p style={{ margin: '0 0 8px', fontSize: '0.9rem', fontWeight: 700, color: '#0f172a' }}>Is this your company?</p>
+                            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                              <button type="button" onClick={() => setCreditCheckConfirmed(true)} style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', background: '#15803d', color: '#fff', fontWeight: 700, fontSize: '0.85rem', cursor: 'pointer' }}>
+                                Yes, this is my company
+                              </button>
+                              <button type="button" onClick={() => { setCreditCheckResult(null); setCreditCheckCheckedAt(null); }} style={{ padding: '8px 16px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#fff', color: '#334155', fontWeight: 700, fontSize: '0.85rem', cursor: 'pointer' }}>
+                                No, wrong company
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                        {creditCheckResult && !creditCheckConfirmed && creditCheckResult.companyStatus !== 'active' && (
+                          <p style={{ margin: '10px 0 0', fontSize: '0.85rem', color: '#b45309' }}>
+                            {creditCheckResult.companyName} is {creditCheckResult.companyStatus} at Companies House, so it cannot pass the credit check. Check the company number and try again.
+                          </p>
+                        )}
+                        {creditCheckResult && creditCheckConfirmed && (
+                          <div style={{ marginTop: '12px', padding: '12px 14px', borderRadius: '10px', border: '1px solid #86efac', background: '#f0fdf4' }}>
+                            <p style={{ margin: '0 0 4px', fontSize: '0.9rem', fontWeight: 800, color: '#15803d' }}>✓ Company confirmed — {creditCheckResult.companyName}</p>
+                            <p style={{ margin: '0 0 10px', fontSize: '0.8rem', color: '#475569' }}>
+                              Credit check passed at Companies House. A confirmed active LTD skips the one-month pre-live upfront payment and gets the credit-checked price.
+                            </p>
+                            <div className="form-group" style={{ marginBottom: '10px' }}>
+                              <label className="form-label" style={{ fontSize: '0.8rem' }}>Creditsafe ID (optional)</label>
+                              <input
+                                type="text"
+                                className="form-control"
+                                value={creditsafeId}
+                                onChange={(e) => setCreditsafeId(e.target.value)}
+                                placeholder="e.g. GB12345678 — only if you have a Creditsafe account"
+                                style={{ fontSize: '0.85rem' }}
+                              />
+                              <span style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '3px', display: 'block' }}>
+                                If you have a Creditsafe ID for this company, Medusa uses it for the credit-checked price. Leave blank otherwise — the supplier still runs its own check on submission.
+                              </span>
+                            </div>
+                            <button type="button" onClick={handleUpdateCreditPrices} className="btn-primary" style={{ padding: '10px 18px', fontSize: '0.88rem' }}>
+                              Show credit-checked prices
+                            </button>
+                            <span style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '8px', display: 'block' }}>
+                              Without a Creditsafe ID, Medusa shows the same rates — the confirmed check is saved and will be used when you switch, so the modal will not ask again.
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
                 {comparisonResults.results.deals.length === 0 ? (
                   <div style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '18px', padding: '28px', textAlign: 'left' }}>
                     <h3 style={{ margin: '0 0 8px', fontSize: '1.2rem', fontWeight: 800, color: 'var(--brand-primary)' }}>
@@ -2006,7 +2177,7 @@ function EnergyJourney() {
                     </div>
                     <button
                       type="button"
-                      onClick={handleRunComparison}
+                      onClick={() => handleRunComparison()}
                       className="btn-primary"
                       style={{ padding: '12px 24px', fontSize: '0.95rem' }}
                     >
@@ -2358,7 +2529,7 @@ function EnergyJourney() {
                               type="text"
                               className="form-control"
                               value={companyNumber}
-                              onChange={(e) => { setCompanyNumber(e.target.value); setCreditCheckResult(null); setCreditCheckConfirmed(false); setCreditCheckError(null); }}
+                              onChange={(e) => { setCompanyNumber(e.target.value); setCreditCheckResult(null); setCreditCheckConfirmed(false); setCreditCheckError(null); setCreditPricesApplied(false); setAppliedCreditsafeId(''); }}
                               placeholder="e.g. 12345678 (optional)"
                               style={{ flex: 1 }}
                             />
