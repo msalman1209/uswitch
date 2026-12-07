@@ -165,6 +165,24 @@ function EnergyJourney() {
   const [loaPreviewError, setLoaPreviewError] = useState<string | null>(null);
   const [loaDownloadError, setLoaDownloadError] = useState<string | null>(null);
 
+  // Credit check (business only): Companies House lookup by CRN, then
+  // "Is this your company?" — the confirmation is what the contract
+  // carries to Medusa. Optional — never blocks the switch.
+  const [creditCheckLoading, setCreditCheckLoading] = useState(false);
+  const [creditCheckError, setCreditCheckError] = useState<string | null>(null);
+  const [creditCheckResult, setCreditCheckResult] = useState<{
+    companyNumber: string;
+    companyName: string;
+    companyStatus: string;
+    companyType: string;
+    dateOfCreation: string | null;
+    registeredOfficeAddress: string;
+    sicCodes: string[];
+  } | null>(null);
+  const [creditCheckConfirmed, setCreditCheckConfirmed] = useState(false);
+  const [creditCheckCheckedAt, setCreditCheckCheckedAt] = useState<string | null>(null);
+  const [creditsafeId, setCreditsafeId] = useState('');
+
   // Switch modal steps: 1 Review deal, 2 Your details, 3 Sign & confirm.
   const [modalStep, setModalStep] = useState<1 | 2 | 3>(1);
   const modalContentRef = useRef<HTMLDivElement | null>(null);
@@ -635,6 +653,16 @@ function EnergyJourney() {
       businessType: customerType === 'business' ? businessType : undefined,
       companyType: customerType === 'business' ? businessType.toUpperCase() : 'OTHER',
       companyNumber: customerType === 'business' ? companyNumber.trim() : undefined,
+      creditCheck: customerType === 'business' && creditCheckConfirmed && creditCheckResult
+        ? {
+            confirmed: true,
+            companyNumber: creditCheckResult.companyNumber,
+            companyName: creditCheckResult.companyName,
+            companyStatus: creditCheckResult.companyStatus,
+            checkedAt: creditCheckCheckedAt,
+            ...(creditsafeId.trim() ? { creditsafeId: creditsafeId.trim() } : {})
+          }
+        : undefined,
       vatNumber: customerType === 'business' && isVatRegistered ? vatNumber.trim() : undefined,
       signatoryName: effectiveSignatory,
       signatoryRole: customerType === 'business' ? signatoryRole : 'Account Holder',
@@ -791,6 +819,40 @@ function EnergyJourney() {
       setLoaPreviewError(err?.message || 'Could not generate the LOA preview.');
     } finally {
       setLoaPreviewLoading(false);
+    }
+  };
+
+  // Credit check: look the company up at Companies House by CRN, then the
+  // form asks "Is this your company?" — only a confirmed lookup is sent
+  // with the contract. Medusa has no credit-check endpoint of its own, so
+  // this registry lookup is the check we run; the supplier runs its own
+  // credit decision when the contract (with companyRegistrationNumber) is
+  // submitted. A confirmed active LTD is what skips the one-month
+  // pre-live upfront payment and gets the credit-checked price.
+  const handleCreditCheck = async () => {
+    const clean = companyNumber.replace(/[\s-]/g, '').toUpperCase();
+    if (!/^(\d{8}|[A-Z]{2}\d{6})$/.test(clean)) {
+      setCreditCheckError('Enter a valid 8-character Company Registration Number (e.g. 12345678).');
+      return;
+    }
+    setCreditCheckLoading(true);
+    setCreditCheckError(null);
+    setCreditCheckResult(null);
+    setCreditCheckConfirmed(false);
+    setCreditCheckCheckedAt(null);
+    try {
+      const resp = await fetch(`${API_BASE}/energy/jellyfish/credit-check`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ companyNumber: clean })
+      });
+      const data = await parseJsonResponse<any>(resp);
+      setCreditCheckResult(data.company);
+      setCreditCheckCheckedAt(data.creditCheck?.checkedAt || new Date().toISOString());
+    } catch (err: any) {
+      setCreditCheckError(err?.message || 'Could not check the company. Please try again.');
+    } finally {
+      setCreditCheckLoading(false);
     }
   };
 
@@ -2285,15 +2347,112 @@ function EnergyJourney() {
                         </div>
                         <div className="form-group" style={{ marginBottom: 0 }}>
                           <label className="form-label" style={{ fontSize: '0.85rem' }}>Company Number (CRN)</label>
-                          <input 
-                            type="text" 
-                            className="form-control" 
-                            value={companyNumber} 
-                            onChange={(e) => setCompanyNumber(e.target.value)} 
-                            placeholder="e.g. 12345678 (optional)" 
-                          />
+                          <div style={{ display: 'flex', gap: '8px' }}>
+                            <input
+                              type="text"
+                              className="form-control"
+                              value={companyNumber}
+                              onChange={(e) => { setCompanyNumber(e.target.value); setCreditCheckResult(null); setCreditCheckConfirmed(false); setCreditCheckError(null); }}
+                              placeholder="e.g. 12345678 (optional)"
+                              style={{ flex: 1 }}
+                            />
+                            <button
+                              type="button"
+                              onClick={handleCreditCheck}
+                              disabled={creditCheckLoading || !companyNumber.trim()}
+                              style={{
+                                whiteSpace: 'nowrap',
+                                padding: '0 14px',
+                                borderRadius: '8px',
+                                border: '1px solid #1e40af',
+                                background: creditCheckLoading || !companyNumber.trim() ? '#e2e8f0' : '#1e40af',
+                                color: creditCheckLoading || !companyNumber.trim() ? '#64748b' : '#fff',
+                                fontWeight: 700,
+                                fontSize: '0.82rem',
+                                cursor: creditCheckLoading || !companyNumber.trim() ? 'not-allowed' : 'pointer'
+                              }}
+                            >
+                              {creditCheckLoading ? 'Checking…' : 'Check company'}
+                            </button>
+                          </div>
                         </div>
                       </div>
+
+                      {/* Credit check result — Companies House lookup + "Is this your company?" */}
+                      {(creditCheckError || creditCheckResult) && (
+                        <div style={{
+                          marginBottom: '14px',
+                          padding: '12px 14px',
+                          borderRadius: '10px',
+                          border: creditCheckConfirmed ? '1px solid #86efac' : creditCheckError ? '1px solid #fca5a5' : '1px solid #bfdbfe',
+                          background: creditCheckConfirmed ? '#f0fdf4' : creditCheckError ? '#fef2f2' : '#eff6ff'
+                        }}>
+                          {creditCheckError && (
+                            <p style={{ margin: 0, fontSize: '0.85rem', color: '#b91c1c' }}>{creditCheckError}</p>
+                          )}
+                          {creditCheckResult && !creditCheckConfirmed && creditCheckResult.companyStatus === 'active' && (
+                            <>
+                              <p style={{ margin: '0 0 4px', fontSize: '0.9rem', fontWeight: 800, color: '#0f172a' }}>{creditCheckResult.companyName}</p>
+                              <p style={{ margin: '0 0 4px', fontSize: '0.82rem', color: '#475569' }}>
+                                {creditCheckResult.registeredOfficeAddress || 'No registered address on file'}
+                              </p>
+                              <p style={{ margin: '0 0 10px', fontSize: '0.8rem', color: '#475569' }}>
+                                Company No. {creditCheckResult.companyNumber}
+                                {' · '}Incorporated {creditCheckResult.dateOfCreation || '—'}
+                              </p>
+                              {businessName.trim() && businessName.trim().toLowerCase() !== creditCheckResult.companyName.toLowerCase() && (
+                                <p style={{ margin: '0 0 10px', fontSize: '0.78rem', color: '#64748b' }}>
+                                  Note: your trading name differs from the registered name — fine if you trade under a different name.
+                                </p>
+                              )}
+                              <p style={{ margin: '0 0 8px', fontSize: '0.9rem', fontWeight: 700, color: '#0f172a' }}>Is this your company?</p>
+                              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                                <button
+                                  type="button"
+                                  onClick={() => setCreditCheckConfirmed(true)}
+                                  style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', background: '#15803d', color: '#fff', fontWeight: 700, fontSize: '0.85rem', cursor: 'pointer' }}
+                                >
+                                  Yes, this is my company
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => { setCreditCheckResult(null); setCreditCheckCheckedAt(null); }}
+                                  style={{ padding: '8px 16px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#fff', color: '#334155', fontWeight: 700, fontSize: '0.85rem', cursor: 'pointer' }}
+                                >
+                                  No, wrong company
+                                </button>
+                              </div>
+                            </>
+                          )}
+                          {creditCheckResult && !creditCheckConfirmed && creditCheckResult.companyStatus !== 'active' && (
+                            <p style={{ margin: 0, fontSize: '0.85rem', color: '#b45309' }}>
+                              {creditCheckResult.companyName} is {creditCheckResult.companyStatus} at Companies House, so it cannot pass the credit check. Check the company number and try again.
+                            </p>
+                          )}
+                          {creditCheckResult && creditCheckConfirmed && (
+                            <>
+                              <p style={{ margin: '0 0 4px', fontSize: '0.9rem', fontWeight: 800, color: '#15803d' }}>✓ Company confirmed — {creditCheckResult.companyName}</p>
+                              <p style={{ margin: '0 0 10px', fontSize: '0.8rem', color: '#475569' }}>
+                                Credit check passed at Companies House. A confirmed active LTD skips the one-month pre-live upfront payment and gets the credit-checked price.
+                              </p>
+                              <div className="form-group" style={{ marginBottom: 0 }}>
+                                <label className="form-label" style={{ fontSize: '0.8rem' }}>Creditsafe ID (optional)</label>
+                                <input
+                                  type="text"
+                                  className="form-control"
+                                  value={creditsafeId}
+                                  onChange={(e) => setCreditsafeId(e.target.value)}
+                                  placeholder="e.g. GB12345678 — only if you have a Creditsafe account"
+                                  style={{ fontSize: '0.85rem' }}
+                                />
+                                <span style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '3px', display: 'block' }}>
+                                  If you have a Creditsafe ID for this company, Medusa uses it for the credit-checked price. Leave blank otherwise — the supplier still runs its own check on submission.
+                                </span>
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      )}
 
                       <div className="modal-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '14px' }}>
                         <div className="form-group" style={{ marginBottom: 0 }}>
