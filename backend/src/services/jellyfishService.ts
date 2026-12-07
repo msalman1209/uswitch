@@ -18,6 +18,9 @@ export interface EnergySearchParams {
   annualGasKwh?: number;
   mpxn?: string;
   commission?: number;
+  // Optional Creditsafe ID (from a confirmed credit check) — Medusa
+  // uses it for the credit-checked price on POST /searches.
+  creditsafeId?: string;
 }
 
 export interface EnergyTariffDeal {
@@ -242,10 +245,13 @@ export class JellyfishService {
       mpxn: String(params.mpxn).trim(),
       startDate: startDate,
       commission: params.commission !== undefined ? Number(params.commission) : 1.0,
-      shortCode: process.env.JELLYFISH_SHORT_CODE || 'NEPOSOLT'
+      shortCode: process.env.JELLYFISH_SHORT_CODE || 'NEPOSOLT',
+      // Credit-checked price: only sent when the user confirmed a credit
+      // check and supplied a Creditsafe ID (see POST /searches docs).
+      ...(params.creditsafeId ? { creditsafeId: String(params.creditsafeId).trim() } : {})
     };
 
-    console.log(`[Jellyfish Medusa API] Sending POST /searches: ref=${ref}, fuel=${payload.energy}, usage=${payload.usage}, shortCode=${payload.shortCode}`);
+    console.log(`[Jellyfish Medusa API] Sending POST /searches: ref=${ref}, fuel=${payload.energy}, usage=${payload.usage}, shortCode=${payload.shortCode}, credit=${params.creditsafeId ? 'yes' : 'no'}`);
 
     const resJson = await this.request<any>('/searches', {
       method: 'POST',
