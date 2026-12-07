@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { User, Comparison, SavedDeal, SmartMeter } from '../models';
 import { jellyfishService } from '../services/jellyfishService';
+import { lookupCompany, CompaniesHouseError } from '../services/companiesHouseService';
 
 const router = Router();
 const JWT_SECRET = process.env.JWT_SECRET || 'uswitchsecrettokenkey123!';
@@ -1991,6 +1992,13 @@ export async function createEnergyContract(req: AuthRequest, res: Response) {
           loaBase64: generatedLoaBase64,
           commissionPerUnit,
           products: [meterPayload],
+          // Credit-checked company: forward the Creditsafe ID to Medusa
+          // when the switch form confirmed the company and supplied one.
+          // Medusa uses it for the credit-checked price and the LTD
+          // pre-live payment exemption.
+          ...(client?.creditCheck?.confirmed && client?.creditCheck?.creditsafeId
+            ? { creditsafeId: String(client.creditCheck.creditsafeId).trim() }
+            : {}),
           ...(typeof req.body.test === 'boolean' ? { test: req.body.test } : {})
         });
 
@@ -2103,6 +2111,21 @@ export async function createEnergyContract(req: AuthRequest, res: Response) {
         businessName: client?.businessName || null,
         businessType: companyType,
         companyNumber: client?.companyNumber || null,
+        // Credit check confirmation from the switch form (Companies House
+        // lookup + "Is this your company?" — see POST
+        // /energy/jellyfish/credit-check). Kept on the contract record so
+        // the admin/success screen can show the company was verified.
+        creditCheck: client?.creditCheck?.confirmed
+          ? {
+              confirmed: true,
+              source: 'companies-house',
+              companyNumber: String(client.creditCheck.companyNumber || client?.companyNumber || '').trim(),
+              companyName: client.creditCheck.companyName || null,
+              companyStatus: client.creditCheck.companyStatus || null,
+              checkedAt: client.creditCheck.checkedAt || null,
+              ...(client.creditCheck.creditsafeId ? { creditsafeId: String(client.creditCheck.creditsafeId).trim() } : {})
+            }
+          : null,
         vatNumber: client?.vatNumber || null,
         contactTitle,
         contactFirstName,
@@ -2477,6 +2500,48 @@ export async function previewLoa(req: AuthRequest, res: Response) {
   }
 }
 router.post('/energy/jellyfish/loa/preview', optionalAuth, previewLoa);
+
+/**
+ * Credit check — company verification step for business switches.
+ * POST /energy/jellyfish/credit-check { companyNumber }
+ *
+ * Medusa has NO standalone credit-check endpoint (verified against the
+ * full partner docs, 2026-12-07). Credit data in Medusa flows through
+ * Creditsafe fields (riskScore / creditBand / creditsafeId) and the
+ * supplier runs its own check when a contract is submitted with a
+ * companyRegistrationNumber. This endpoint does the part we CAN run
+ * ourselves: it looks the company up at Companies House (the official
+ * UK registry) and returns the registered name, office address, status
+ * and incorporation date, so the switch form can ask "Is this your
+ * company?" before anything goes to Medusa. Passing that check is what
+ * lets LTDs skip the one-month pre-live upfront payment and get the
+ * better credit-checked price from the supplier.
+ *
+ * Creates no contract and calls no Medusa endpoint. The check is
+ * optional in the switch flow — a missing Companies House key returns
+ * a clear 503 instead of blocking the switch.
+ */
+export async function creditCheckCompany(req: AuthRequest, res: Response) {
+  try {
+    const company = await lookupCompany(req.body?.companyNumber);
+    return res.json({
+      company,
+      creditCheck: {
+        source: 'companies-house',
+        status: company.companyStatus,
+        // Only an active company can pass the check.
+        passed: company.companyStatus === 'active',
+        checkedAt: new Date().toISOString()
+      }
+    });
+  } catch (err: any) {
+    if (err instanceof CompaniesHouseError) {
+      return res.status(err.status).json({ error: err.message, code: err.code });
+    }
+    return res.status(502).json({ error: err?.message || 'Credit check failed. Please try again.' });
+  }
+}
+router.post('/energy/jellyfish/credit-check', optionalAuth, creditCheckCompany);
 
 
 // ==================== 6. COMPLETE JELLYFISH MEDUSA API WRAPPERS ====================
