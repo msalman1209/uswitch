@@ -993,6 +993,13 @@ export class JellyfishService {
       standingCharge?: number;
     }>;
     test?: boolean;
+    /**
+     * Creditsafe ID of the company (from the credit check step). Medusa
+     * accepts this optional field and uses the linked credit score for
+     * pricing and the LTD pre-live payment exemption. Only sent when the
+     * switch form supplied one — Medusa has no endpoint that mints it.
+     */
+    creditsafeId?: string;
   }): Promise<any> {
     return await this.request<any>('/dynamic-product-contracts', {
       method: 'POST',
@@ -1002,6 +1009,7 @@ export class JellyfishService {
         term: payload.term,
         loa: payload.loaBase64,
         ...(payload.commissionPerUnit !== undefined ? { commissionPerUnit: Number(payload.commissionPerUnit) } : {}),
+        ...(payload.creditsafeId ? { creditsafeId: String(payload.creditsafeId).trim() } : {}),
         products: payload.products,
         test: payload.test ?? (process.env.JELLYFISH_TEST_MODE === 'true')
       })
