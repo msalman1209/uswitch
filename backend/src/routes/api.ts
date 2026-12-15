@@ -411,7 +411,7 @@ const MOCK_MOBILE_DEALS = [
 const recentComparisonLeads: Array<{
   id: string | number;
   userId: number | null;
-  type: 'energy' | 'broadband' | 'card-machine' | 'gas-quote';
+  type: 'energy' | 'broadband' | 'card-machine' | 'gas-quote' | 'change-of-tenancy';
   inputData: Record<string, any>;
   results: Record<string, any>;
   createdAt: string;
@@ -515,7 +515,7 @@ async function persistEnergyComparison(params: {
 
 async function persistComparison(params: {
   userId: number | null;
-  type: 'energy' | 'broadband' | 'card-machine' | 'gas-quote';
+  type: 'energy' | 'broadband' | 'card-machine' | 'gas-quote' | 'change-of-tenancy';
   inputData: Record<string, any>;
   results: Record<string, any>;
 }): Promise<number | string> {
@@ -769,6 +769,123 @@ export async function saveGasQuoteLead(req: AuthRequest, res: Response) {
   return res.json({ success: true, comparisonId: savedId, message: 'Thanks — our team will contact you within 1–2 working days.' });
 }
 router.post('/comparisons/gas-quote/lead', optionalAuth, saveGasQuoteLead);
+
+// Save a Change of Tenancy (COT) request: a customer moving into or out of
+// business premises asks NexGen to notify the electricity / gas / broadband
+// (and water) suppliers on their behalf and set the account up in their
+// name. The form collects contact + property details, meter readings and
+// the documents suppliers ask for (photo ID, lease agreement, landlord
+// verification, meter photos). Documents arrive as base64 (images are
+// compressed in the browser first) and are stored with the lead; admin
+// downloads them one by one. Guests can submit — no login required.
+const COT_SERVICES = ['electricity', 'gas', 'broadband', 'water'];
+const COT_DOC_KINDS = ['id', 'lease', 'landlord-verification', 'meter-photo-electricity', 'meter-photo-gas', 'other'];
+const COT_MAX_DOCS = 6;
+const COT_MAX_DOC_BASE64 = 2_800_000; // ~2MB binary per document
+const COT_MAX_TOTAL_BASE64 = 4_000_000; // stay under the serverless body cap
+
+export async function saveChangeOfTenancyLead(req: AuthRequest, res: Response) {
+  const body = req.body || {};
+  const moveType = body.moveType === 'move-out' ? 'move-out' : body.moveType === 'move-in' ? 'move-in' : null;
+  if (!moveType) return res.status(400).json({ error: 'Please choose whether you are moving in or moving out.' });
+  if (!body.contactName || !String(body.contactName).trim()) {
+    return res.status(400).json({ error: 'Please enter your name.' });
+  }
+  if (!body.customerEmail || !EMAIL_RE.test(String(body.customerEmail).trim())) {
+    return res.status(400).json({ error: 'Please enter a valid email address.' });
+  }
+  const phoneRaw = body.contactPhone ? String(body.contactPhone).trim() : '';
+  if (phoneRaw.replace(/\D/g, '').length < 7) {
+    return res.status(400).json({ error: 'Please enter a valid phone number so our team can reach you.' });
+  }
+  if (!body.address || !String(body.address).trim()) {
+    return res.status(400).json({ error: 'Please enter the property address.' });
+  }
+  if (!body.postcode || !String(body.postcode).trim()) {
+    return res.status(400).json({ error: 'Please enter the property postcode.' });
+  }
+  if (!body.moveDate || !String(body.moveDate).trim()) {
+    return res.status(400).json({ error: moveType === 'move-in' ? 'Please enter your move-in date.' : 'Please enter your move-out date.' });
+  }
+  const services = Array.isArray(body.services)
+    ? body.services.filter((s: any) => COT_SERVICES.includes(String(s)))
+    : [];
+  if (services.length === 0) {
+    return res.status(400).json({ error: 'Please select at least one service (electricity, gas, broadband or water).' });
+  }
+  if (!body.authorised) {
+    return res.status(400).json({ error: 'Please confirm you authorise NexGen to contact the suppliers on your behalf.' });
+  }
+
+  const rawDocs = Array.isArray(body.documents) ? body.documents : [];
+  if (rawDocs.length > COT_MAX_DOCS) {
+    return res.status(400).json({ error: `Please attach at most ${COT_MAX_DOCS} documents.` });
+  }
+  const documents: Array<{ kind: string; fileName: string; mimeType: string; sizeBytes: number; dataBase64: string }> = [];
+  let totalBase64 = 0;
+  for (const doc of rawDocs) {
+    const kind = COT_DOC_KINDS.includes(String(doc?.kind)) ? String(doc.kind) : 'other';
+    const mimeType = String(doc?.mimeType || '');
+    const dataBase64 = String(doc?.dataBase64 || '');
+    if (!dataBase64 || !(mimeType.startsWith('image/') || mimeType === 'application/pdf')) {
+      return res.status(400).json({ error: 'Documents must be photos (JPG/PNG) or PDF files.' });
+    }
+    if (dataBase64.length > COT_MAX_DOC_BASE64) {
+      return res.status(400).json({ error: 'One of the documents is too large. Please upload a smaller photo or PDF (max 2MB each).' });
+    }
+    totalBase64 += dataBase64.length;
+    documents.push({
+      kind,
+      fileName: String(doc?.fileName || `${kind}.jpg`).slice(0, 120),
+      mimeType,
+      sizeBytes: Math.floor((dataBase64.length * 3) / 4),
+      dataBase64
+    });
+  }
+  if (totalBase64 > COT_MAX_TOTAL_BASE64) {
+    return res.status(400).json({ error: 'The documents together are too large. Please upload smaller photos or fewer files.' });
+  }
+
+  const inputData = {
+    contactName: String(body.contactName).trim(),
+    customerEmail: String(body.customerEmail).trim(),
+    contactPhone: phoneRaw,
+    businessName: body.businessName ? String(body.businessName).trim() : null,
+    companyNumber: body.companyNumber ? String(body.companyNumber).trim() : null,
+    customerType: 'business',
+    isBusiness: true,
+    moveType,
+    moveDate: String(body.moveDate).trim(),
+    address: String(body.address).trim(),
+    postcode: String(body.postcode).trim().toUpperCase(),
+    services,
+    elecReading: body.elecReading ? String(body.elecReading).trim() : null,
+    gasReading: body.gasReading ? String(body.gasReading).trim() : null,
+    elecSupplier: body.elecSupplier ? String(body.elecSupplier).trim() : null,
+    gasSupplier: body.gasSupplier ? String(body.gasSupplier).trim() : null,
+    broadbandProvider: body.broadbandProvider ? String(body.broadbandProvider).trim() : null,
+    landlordName: body.landlordName ? String(body.landlordName).trim() : null,
+    landlordContact: body.landlordContact ? String(body.landlordContact).trim() : null,
+    notes: body.notes ? String(body.notes).trim().slice(0, 1000) : null,
+    authorised: true,
+    documents,
+    leadSource: 'change-of-tenancy'
+  };
+  const results = { deals: [], lead: true, changeOfTenancy: true };
+
+  const savedId = await persistComparison({
+    userId: req.user ? req.user.id : null,
+    type: 'change-of-tenancy',
+    inputData,
+    results
+  });
+  return res.json({
+    success: true,
+    comparisonId: savedId,
+    message: 'Thanks — we have your Change of Tenancy request. Our team will contact you within 1–2 working days.'
+  });
+}
+router.post('/comparisons/change-of-tenancy/lead', optionalAuth, saveChangeOfTenancyLead);
 
 export async function runSimComparison(req: AuthRequest, res: Response) {
   const { postcode, currentProvider, contractStatus } = req.body;
@@ -3319,6 +3436,20 @@ function formatComparisonLead(record: any) {
   const topDeal = deals.length > 0 ? deals[0] : null;
   const isCommercial = Boolean(input.isBusiness || input.customerType === 'business' || results.isBusiness);
   const fullName = user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() : '';
+  // Never ship document file data in the leads list — metadata only;
+  // admin downloads each file via /admin/leads/:id/documents/:index.
+  const cotDocuments = Array.isArray(input.documents)
+    ? input.documents.map((d: any, index: number) => ({
+        index,
+        kind: d?.kind || 'other',
+        fileName: d?.fileName || 'document',
+        mimeType: d?.mimeType || 'application/octet-stream',
+        sizeBytes: d?.sizeBytes ?? null
+      }))
+    : [];
+  const safeInputData = Array.isArray(input.documents)
+    ? { ...input, documents: cotDocuments }
+    : input;
 
   return {
     id: record.id,
@@ -3353,6 +3484,16 @@ function formatComparisonLead(record: any) {
     mprn: input.mprn || null,
     leadSource: input.leadSource || null,
     gasQuoteReason: input.notice || null,
+    moveType: input.moveType || null,
+    moveDate: input.moveDate || null,
+    services: Array.isArray(input.services) ? input.services : null,
+    elecReading: input.elecReading || null,
+    gasReading: input.gasReading || null,
+    broadbandProvider: input.broadbandProvider || null,
+    landlordName: input.landlordName || null,
+    landlordContact: input.landlordContact || null,
+    cotNotes: input.notes || null,
+    cotDocuments,
     baselineMonthly: results.currentPlan?.costMonthly ?? null,
     baselineAnnual: results.currentPlan?.costAnnual ?? null,
     dealsCount: deals.length,
@@ -3381,7 +3522,7 @@ function formatComparisonLead(record: any) {
       status: d.status,
       createdAt: d.createdAt
     })),
-    inputData: input
+    inputData: safeInputData
   };
 }
 
@@ -3420,7 +3561,7 @@ export async function getAdminLeads(req: AuthRequest, res: Response) {
 
   try {
     dbRows = await Comparison.findAll({
-      where: { type: ['energy', 'broadband', 'card-machine', 'gas-quote'] },
+      where: { type: ['energy', 'broadband', 'card-machine', 'gas-quote', 'change-of-tenancy'] },
       include: [
         { model: User, as: 'user', attributes: ['id', 'email', 'firstName', 'lastName', 'phone'] },
         { model: SavedDeal, as: 'savedDeals', attributes: ['id', 'supplierName', 'planName', 'costMonthly', 'costAnnual', 'savingAnnual', 'status', 'createdAt'] }
@@ -3458,5 +3599,40 @@ export async function getAdminLeads(req: AuthRequest, res: Response) {
   });
 }
 router.get('/admin/leads', optionalAuth, getAdminLeads);
+
+// Download one document attached to a Change of Tenancy lead. Same admin
+// auth as the leads list (admin key header or signed-in session).
+export async function downloadAdminLeadDocument(req: AuthRequest, res: Response) {
+  if (!hasValidAdminKey(req) && !req.user) {
+    return res.status(401).json({ error: 'Admin authentication required.' });
+  }
+  const leadId = String(req.params.id || '');
+  const index = Number(req.params.index);
+  if (!leadId || !Number.isInteger(index) || index < 0) {
+    return res.status(400).json({ error: 'Invalid document request.' });
+  }
+
+  let inputData: Record<string, any> | null = null;
+  try {
+    const row: any = await Comparison.findByPk(leadId as any);
+    if (row) inputData = (row.toJSON ? row.toJSON() : row).inputData || null;
+  } catch {
+    // fall through to the in-memory fallback below
+  }
+  if (!inputData) {
+    const fallback = recentComparisonLeads.find((item) => String(item.id) === leadId);
+    if (fallback) inputData = fallback.inputData;
+  }
+  const doc = inputData && Array.isArray(inputData.documents) ? inputData.documents[index] : null;
+  if (!doc || !doc.dataBase64) {
+    return res.status(404).json({ error: 'Document not found.' });
+  }
+  const buffer = Buffer.from(String(doc.dataBase64), 'base64');
+  const safeName = String(doc.fileName || 'document').replace(/[^\w.\- ]+/g, '_');
+  res.setHeader('Content-Type', String(doc.mimeType || 'application/octet-stream'));
+  res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+  return res.send(buffer);
+}
+router.get('/admin/leads/:id/documents/:index', optionalAuth, downloadAdminLeadDocument);
 
 export default router;
