@@ -246,6 +246,15 @@ export default function Header() {
               </div>
             </div>
 
+            {/* Change of Tenancy — top-level navbar button */}
+            <div className="nav-item">
+              <Link
+                href="/change-of-tenancy"
+                className={`nav-cot-btn ${pathname.startsWith('/change-of-tenancy') ? 'active' : ''}`}
+              >
+                <KeyRound size={15} /> Change of Tenancy
+              </Link>
+            </div>
           </div>
 
           {/* Right Actions */}
