@@ -280,6 +280,27 @@ p {
   border-bottom-color: var(--brand-accent);
 }
 
+/* Change of Tenancy navbar button */
+.nav-cot-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--brand-accent);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.9rem;
+  padding: 10px 18px;
+  margin-left: 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+  transition: var(--transition);
+}
+.nav-cot-btn:hover,
+.nav-cot-btn.active {
+  background: var(--brand-accent-hover);
+  color: #ffffff;
+}
+
 .chevron-icon {
   transition: transform 0.2s ease;
 }

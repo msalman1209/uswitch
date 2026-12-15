@@ -22,6 +22,7 @@ import {
   Sparkles,
   Phone,
   Wifi,
+  Download,
 } from 'lucide-react';
 
 import { API_BASE, parseJsonResponse } from '@/lib/api';
@@ -40,7 +41,7 @@ interface SavedDealSummary {
 
 interface AdminLead {
   id: number | string;
-  type?: 'energy' | 'broadband' | 'card-machine' | 'gas-quote';
+  type?: 'energy' | 'broadband' | 'card-machine' | 'gas-quote' | 'change-of-tenancy';
   createdAt?: string;
   customerType: 'residential' | 'business';
   isBusiness: boolean;
@@ -71,6 +72,16 @@ interface AdminLead {
   mprn?: string | null;
   leadSource?: string | null;
   gasQuoteReason?: string | null;
+  moveType?: string | null;
+  moveDate?: string | null;
+  services?: string[] | null;
+  elecReading?: string | null;
+  gasReading?: string | null;
+  broadbandProvider?: string | null;
+  landlordName?: string | null;
+  landlordContact?: string | null;
+  cotNotes?: string | null;
+  cotDocuments?: Array<{ index: number; kind: string; fileName: string; mimeType: string; sizeBytes: number | null }>;
   baselineMonthly: number | null;
   baselineAnnual: number | null;
   dealsCount: number;
@@ -145,7 +156,7 @@ export default function AdminLeadsPage() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | 'residential' | 'business' | 'with_email'>('all');
-  const [categoryFilter, setCategoryFilter] = useState<'all' | 'energy' | 'broadband' | 'card-machine' | 'gas-quote'>('all');
+  const [categoryFilter, setCategoryFilter] = useState<'all' | 'energy' | 'broadband' | 'card-machine' | 'gas-quote' | 'change-of-tenancy'>('all');
   const [expandedId, setExpandedId] = useState<string | number | null>(null);
 
   const fetchLeads = useCallback(async (overrideAdminKey?: string) => {
@@ -195,6 +206,31 @@ export default function AdminLeadsPage() {
     setSignedInEmail(typeof user?.email === 'string' ? user.email : null);
     fetchLeads();
   }, [fetchLeads]);
+
+  // Download a document attached to a Change of Tenancy lead (admin auth
+  // headers required, so fetch as blob instead of a plain link).
+  const downloadCotDocument = async (leadId: number | string, index: number, fileName: string) => {
+    const token = getAuthToken();
+    const storedKey = typeof window !== 'undefined' ? sessionStorage.getItem(ADMIN_KEY_STORAGE) || '' : '';
+    const headers: Record<string, string> = {};
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    if (storedKey) headers['x-admin-key'] = storedKey;
+    try {
+      const response = await fetch(`${API_BASE}/admin/leads/${leadId}/documents/${index}`, { headers });
+      if (!response.ok) throw new Error('Document download failed.');
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName || 'document';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      setFetchError(err?.message || 'Document download failed.');
+    }
+  };
 
   const handleVerifyAdminKey = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -266,8 +302,9 @@ export default function AdminLeadsPage() {
     const broadband = leads.filter((l) => l.type === 'broadband').length;
     const cardMachine = leads.filter((l) => l.type === 'card-machine').length;
     const gasQuote = leads.filter((l) => l.type === 'gas-quote').length;
+    const changeOfTenancy = leads.filter((l) => l.type === 'change-of-tenancy').length;
     const withEmail = leads.filter((l) => Boolean(l.email)).length;
-    return { total, home, business, broadband, cardMachine, gasQuote, withEmail };
+    return { total, home, business, broadband, cardMachine, gasQuote, changeOfTenancy, withEmail };
   }, [leads]);
 
   return (
@@ -290,7 +327,7 @@ export default function AdminLeadsPage() {
               Customer Leads &amp; Comparisons
             </h1>
             <p style={{ color: '#cbd5e1', marginTop: '6px', marginBottom: 0, fontSize: '0.95rem' }}>
-              Every energy, broadband, card-machine &amp; gas-quote comparison with captured email, phone and full selections.
+              Every energy, broadband, card-machine, gas-quote &amp; change-of-tenancy submission with captured email, phone and full selections.
             </p>
           </div>
 
@@ -426,6 +463,7 @@ export default function AdminLeadsPage() {
                 { label: 'Broadband Leads', value: stats.broadband, color: '#ea580c' },
                 { label: 'Card Machine Leads', value: stats.cardMachine, color: '#be185d' },
                 { label: 'Gas Quote Leads', value: stats.gasQuote, color: '#b45309' },
+                { label: 'Change of Tenancy', value: stats.changeOfTenancy, color: '#166534' },
               ].map((card) => (
                 <div
                   key={card.label}
@@ -516,6 +554,7 @@ export default function AdminLeadsPage() {
                   { key: 'broadband', label: 'Broadband' },
                   { key: 'card-machine', label: 'Card Machines' },
                   { key: 'gas-quote', label: 'Gas Quotes' },
+                  { key: 'change-of-tenancy', label: 'Change of Tenancy' },
                 ].map((tab) => {
                   const active = categoryFilter === tab.key;
                   return (
@@ -613,15 +652,15 @@ export default function AdminLeadsPage() {
                               display: 'inline-flex',
                               alignItems: 'center',
                               gap: '6px',
-                              background: lead.type === 'broadband' ? '#fff7ed' : lead.type === 'card-machine' ? '#fdf2f8' : lead.type === 'gas-quote' ? '#fffbeb' : '#eef2ff',
-                              color: lead.type === 'broadband' ? '#9a3412' : lead.type === 'card-machine' ? '#9d174d' : lead.type === 'gas-quote' ? '#92400e' : '#3730a3',
+                              background: lead.type === 'broadband' ? '#fff7ed' : lead.type === 'card-machine' ? '#fdf2f8' : lead.type === 'gas-quote' ? '#fffbeb' : lead.type === 'change-of-tenancy' ? '#f0fdf4' : '#eef2ff',
+                              color: lead.type === 'broadband' ? '#9a3412' : lead.type === 'card-machine' ? '#9d174d' : lead.type === 'gas-quote' ? '#92400e' : lead.type === 'change-of-tenancy' ? '#166534' : '#3730a3',
                               padding: '5px 11px',
                               borderRadius: '999px',
                               fontWeight: 700,
                               fontSize: '0.8rem',
                             }}
                           >
-                            {lead.type === 'broadband' ? 'Broadband' : lead.type === 'card-machine' ? 'Card Machines' : lead.type === 'gas-quote' ? 'Gas Quote' : 'Energy'}
+                            {lead.type === 'broadband' ? 'Broadband' : lead.type === 'card-machine' ? 'Card Machines' : lead.type === 'gas-quote' ? 'Gas Quote' : lead.type === 'change-of-tenancy' ? 'Change of Tenancy' : 'Energy'}
                           </span>
 
                           {lead.phone && (
@@ -813,6 +852,57 @@ export default function AdminLeadsPage() {
                                 </div>
                                 <div style={{ marginTop: '4px', fontWeight: 700, color: '#0f172a', fontSize: '0.94rem' }}>{lead.postcode || '—'}</div>
                                 <div style={{ fontSize: '0.83rem', color: '#475569', marginTop: '2px' }}>{lead.address || 'No street selected'}</div>
+                              </div>
+                            </>
+                          ) : lead.type === 'change-of-tenancy' ? (
+                            <>
+                              <div style={{ background: '#f0fdf4', borderRadius: '10px', padding: '12px 14px' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', fontWeight: 700, color: '#166534', textTransform: 'uppercase' }}>
+                                  <KeyRound size={13} /> Change of Tenancy — {lead.moveType === 'move-out' ? 'Moving Out' : 'Moving In'}
+                                </div>
+                                <div style={{ marginTop: '4px', fontWeight: 700, color: '#0f172a', fontSize: '0.92rem' }}>
+                                  {lead.businessName || 'Business'} · {lead.moveType === 'move-out' ? 'Move-out' : 'Move-in'} date: {lead.moveDate || '—'}
+                                </div>
+                                <div style={{ fontSize: '0.83rem', color: '#475569', marginTop: '2px' }}>
+                                  Services: <strong>{(lead.services || []).join(', ') || '—'}</strong>
+                                  {lead.elecReading ? <> · Elec reading: <strong>{lead.elecReading}</strong></> : null}
+                                  {lead.gasReading ? <> · Gas reading: <strong>{lead.gasReading}</strong></> : null}
+                                </div>
+                                <div style={{ fontSize: '0.83rem', color: '#475569', marginTop: '2px' }}>
+                                  {lead.elecSupplier ? <>Elec supplier: <strong>{lead.elecSupplier}</strong> </> : null}
+                                  {lead.gasSupplier ? <>· Gas supplier: <strong>{lead.gasSupplier}</strong> </> : null}
+                                  {lead.broadbandProvider ? <>· Broadband: <strong>{lead.broadbandProvider}</strong></> : null}
+                                </div>
+                                {(lead.landlordName || lead.landlordContact) && (
+                                  <div style={{ fontSize: '0.83rem', color: '#475569', marginTop: '2px' }}>
+                                    Landlord/agent: <strong>{lead.landlordName || '—'}</strong>{lead.landlordContact ? ` · ${lead.landlordContact}` : ''}
+                                  </div>
+                                )}
+                                {lead.cotNotes && (
+                                  <div style={{ fontSize: '0.83rem', color: '#475569', marginTop: '2px' }}>Notes: {lead.cotNotes}</div>
+                                )}
+                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '10px' }}>
+                                  {(lead.cotDocuments || []).length === 0 && (
+                                    <span style={{ fontSize: '0.83rem', color: '#92400e', fontWeight: 600 }}>No documents attached</span>
+                                  )}
+                                  {(lead.cotDocuments || []).map((doc) => (
+                                    <button
+                                      key={doc.index}
+                                      type="button"
+                                      onClick={() => downloadCotDocument(lead.id, doc.index, doc.fileName)}
+                                      style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#ffffff', border: '1px solid #00b050', color: '#166534', fontWeight: 700, fontSize: '0.8rem', padding: '7px 12px', borderRadius: '999px', cursor: 'pointer' }}
+                                    >
+                                      <Download size={13} /> {doc.kind.replace(/-/g, ' ')} — {doc.fileName}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                              <div style={{ background: '#f8fafc', borderRadius: '10px', padding: '12px 14px' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+                                  <MapPin size={13} /> Postcode &amp; Address
+                                </div>
+                                <div style={{ marginTop: '4px', fontWeight: 700, color: '#0f172a', fontSize: '0.94rem' }}>{lead.postcode || '—'}</div>
+                                <div style={{ fontSize: '0.83rem', color: '#475569', marginTop: '2px' }}>{lead.address || 'No address given'}</div>
                               </div>
                             </>
                           ) : (

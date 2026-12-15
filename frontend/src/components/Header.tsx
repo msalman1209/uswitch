@@ -6,7 +6,7 @@ import { useRouter, usePathname } from 'next/navigation';
 import {
   Wifi, Zap, CreditCard, ChevronDown,
   User, LogOut, LayoutDashboard, Sun, Tv,
-  Home, Sparkles, Menu, X
+  Home, Sparkles, Menu, X, KeyRound
 } from 'lucide-react';
 import { clearAuthSession, getStoredUser } from '@/lib/auth';
 
@@ -85,18 +85,18 @@ export default function Header() {
           {/* Desktop Navigation with Mega-Menus */}
           <div className="nav-menu" onMouseLeave={handleMouseLeave}>
             {/* Energy Mega Menu */}
-            <div
+            <div 
               className="nav-item"
               onMouseEnter={() => handleMouseEnter('energy')}
               onMouseLeave={handleMouseLeave}
             >
-              <Link
-                href="/energy"
+              <Link 
+                href="/energy" 
                 className={`nav-link ${activeMenu === 'energy' ? 'active-hover' : ''} ${pathname.startsWith('/energy') ? 'active' : ''}`}
               >
                 Energy <ChevronDown size={14} className={`chevron-icon ${activeMenu === 'energy' ? 'rotate-180' : ''}`} />
               </Link>
-              <div
+              <div 
                 className={`mega-menu ${activeMenu === 'energy' ? 'is-open' : ''}`}
                 onMouseEnter={() => handleMouseEnter('energy')}
                 onMouseLeave={handleMouseLeave}
@@ -118,28 +118,35 @@ export default function Header() {
                         <span className="mega-link-desc">100% renewable power</span>
                       </div>
                     </Link>
+                    <Link href="/change-of-tenancy" className="mega-link-item">
+                      <div className="mega-icon-box"><KeyRound size={16} /></div>
+                      <div className="mega-link-text">
+                        <span className="mega-link-title">Change of Tenancy</span>
+                        <span className="mega-link-desc">Moving in or out? We handle it</span>
+                      </div>
+                    </Link>
                   </div>
                 </div>
 
-                <Link href="/energy" className="mega-quote-btn">
+                <Link href="/energy/journey" className="mega-quote-btn">
                   Get a Quote
                 </Link>
               </div>
             </div>
 
             {/* Card Machines Mega Menu */}
-            <div
+            <div 
               className="nav-item"
               onMouseEnter={() => handleMouseEnter('card-machines')}
               onMouseLeave={handleMouseLeave}
             >
-              <Link
-                href="/card-machines"
+              <Link 
+                href="/card-machines" 
                 className={`nav-link ${activeMenu === 'card-machines' ? 'active-hover' : ''} ${pathname.startsWith('/card-machines') ? 'active' : ''}`}
               >
                 Card Machines <ChevronDown size={14} className={`chevron-icon ${activeMenu === 'card-machines' ? 'rotate-180' : ''}`} />
               </Link>
-              <div
+              <div 
                 className={`mega-menu ${activeMenu === 'card-machines' ? 'is-open' : ''}`}
                 onMouseEnter={() => handleMouseEnter('card-machines')}
                 onMouseLeave={handleMouseLeave}
@@ -190,18 +197,18 @@ export default function Header() {
               </div>
             </div>
             {/* Broadband Mega Menu */}
-            <div
+            <div 
               className="nav-item"
               onMouseEnter={() => handleMouseEnter('broadband')}
               onMouseLeave={handleMouseLeave}
             >
-              <Link
-                href="/broadband"
+              <Link 
+                href="/broadband" 
                 className={`nav-link ${activeMenu === 'broadband' ? 'active-hover' : ''} ${pathname.startsWith('/broadband') ? 'active' : ''}`}
               >
                 Broadband & TV <ChevronDown size={14} className={`chevron-icon ${activeMenu === 'broadband' ? 'rotate-180' : ''}`} />
               </Link>
-              <div
+              <div 
                 className={`mega-menu ${activeMenu === 'broadband' ? 'is-open' : ''}`}
                 onMouseEnter={() => handleMouseEnter('broadband')}
                 onMouseLeave={handleMouseLeave}
@@ -239,6 +246,15 @@ export default function Header() {
               </div>
             </div>
 
+            {/* Change of Tenancy — top-level navbar button */}
+            <div className="nav-item">
+              <Link
+                href="/change-of-tenancy"
+                className={`nav-cot-btn ${pathname.startsWith('/change-of-tenancy') ? 'active' : ''}`}
+              >
+                <KeyRound size={15} /> Change of Tenancy
+              </Link>
+            </div>
           </div>
 
           {/* Right Actions */}
@@ -289,8 +305,8 @@ export default function Header() {
         {mobileMenuOpen && (
           <div className="mobile-nav-drawer" id="mobile-nav-drawer">
             <div className="mobile-nav-links">
-              <Link
-                href="/energy"
+              <Link 
+                href="/energy" 
                 className={`mobile-nav-link ${pathname.startsWith('/energy') ? 'active' : ''}`}
                 onClick={() => setMobileMenuOpen(false)}
               >
@@ -303,8 +319,8 @@ export default function Header() {
                 <ChevronDown size={16} style={{ transform: 'rotate(-90deg)', color: '#94a3b8' }} />
               </Link>
 
-              <Link
-                href="/card-machines"
+              <Link 
+                href="/card-machines" 
                 className={`mobile-nav-link ${pathname.startsWith('/card-machines') ? 'active' : ''}`}
                 onClick={() => setMobileMenuOpen(false)}
               >
@@ -316,8 +332,8 @@ export default function Header() {
                 </div>
                 <ChevronDown size={16} style={{ transform: 'rotate(-90deg)', color: '#94a3b8' }} />
               </Link>
-              <Link
-                href="/broadband"
+<Link 
+                href="/broadband" 
                 className={`mobile-nav-link ${pathname.startsWith('/broadband') ? 'active' : ''}`}
                 onClick={() => setMobileMenuOpen(false)}
               >
@@ -329,11 +345,25 @@ export default function Header() {
                 </div>
                 <ChevronDown size={16} style={{ transform: 'rotate(-90deg)', color: '#94a3b8' }} />
               </Link>
+
+              <Link
+                href="/change-of-tenancy"
+                className={`mobile-nav-link ${pathname.startsWith('/change-of-tenancy') ? 'active' : ''}`}
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                <div className="mobile-nav-link-left">
+                  <div className="mobile-icon-box" style={{ color: '#00b050', background: 'rgba(0,176,80,0.1)' }}>
+                    <KeyRound size={18} />
+                  </div>
+                  <span>Change of Tenancy</span>
+                </div>
+                <ChevronDown size={16} style={{ transform: 'rotate(-90deg)', color: '#94a3b8' }} />
+              </Link>
             </div>
 
             <div className="mobile-nav-footer">
-              <Link
-                href={user ? "/dashboard?tab=utrack" : "/login?redirect=/dashboard?tab=utrack"}
+              <Link 
+                href={user ? "/dashboard?tab=utrack" : "/login?redirect=/dashboard?tab=utrack"} 
                 className="mobile-btn-utrack"
                 onClick={() => setMobileMenuOpen(false)}
               >
@@ -343,8 +373,8 @@ export default function Header() {
 
               {user ? (
                 <div className="mobile-user-row">
-                  <Link
-                    href="/dashboard"
+                  <Link 
+                    href="/dashboard" 
                     className="mobile-user-btn"
                     onClick={() => setMobileMenuOpen(false)}
                   >
@@ -355,8 +385,8 @@ export default function Header() {
                   </button>
                 </div>
               ) : (
-                <Link
-                  href="/login"
+                <Link 
+                  href="/login" 
                   className="mobile-btn-signin"
                   onClick={() => setMobileMenuOpen(false)}
                 >
