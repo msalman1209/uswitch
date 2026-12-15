@@ -27,12 +27,16 @@ interface CotDocument {
   sizeKb: number;
 }
 
-const DOC_FIELDS: Array<{ kind: DocKind; label: string; hint: string; required?: boolean }> = [
+function docFields(moveType: MoveType): Array<{ kind: DocKind; label: string; hint: string; required?: boolean }> {
+  return [
   { kind: 'id', label: 'Photo ID', hint: 'Passport or driving licence of the account holder', required: true },
-  { kind: 'lease', label: 'Lease agreement', hint: 'Signed tenancy / lease agreement for the premises', required: true },
+  moveType === 'move-out'
+    ? { kind: 'lease', label: 'Surrender lease agreement', hint: 'Signed surrender / lease termination agreement for the premises', required: true }
+    : { kind: 'lease', label: 'Lease agreement', hint: 'Signed tenancy / lease agreement for the premises', required: true },
   { kind: 'meter-photo-electricity', label: 'Electricity meter photo', hint: 'Clear photo showing the meter reading' },
   { kind: 'meter-photo-gas', label: 'Gas meter photo', hint: 'Clear photo showing the meter reading' },
-];
+  ];
+}
 
 const SERVICES = [
   { key: 'electricity', label: 'Electricity', icon: Zap },
@@ -97,7 +101,7 @@ export default function ChangeOfTenancyPage() {
   const [address, setAddress] = useState('');
   const [postcode, setPostcode] = useState('');
   const [moveDate, setMoveDate] = useState('');
-  const [services, setServices] = useState<string[]>(['electricity', 'gas']);
+  const [services, setServices] = useState<string[]>(['electricity', 'gas', 'broadband']);
   const [elecReading, setElecReading] = useState('');
   const [gasReading, setGasReading] = useState('');
   const [elecSupplier, setElecSupplier] = useState('');
@@ -136,7 +140,7 @@ export default function ChangeOfTenancyPage() {
     if (!moveDate) return setError(moveType === 'move-in' ? 'Please enter your move-in date.' : 'Please enter your move-out date.');
     if (services.length === 0) return setError('Please select at least one service (electricity, gas, broadband or water).');
     if (!documents.id) return setError('Please attach your photo ID (passport or driving licence) — suppliers require it.');
-    if (!documents.lease) return setError('Please attach your lease agreement — suppliers require it.');
+    if (!documents.lease) return setError(moveType === 'move-out' ? 'Please attach your surrender lease agreement — suppliers require it.' : 'Please attach your lease agreement — suppliers require it.');
     if (!authorised) return setError('Please confirm you authorise NexGen to contact the suppliers on your behalf.');
 
     setSubmitting(true);
@@ -362,7 +366,7 @@ export default function ChangeOfTenancyPage() {
                   Photos from your phone are fine — we shrink them automatically. PDFs up to 2MB.
                 </p>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '14px', marginBottom: '28px' }}>
-                  {DOC_FIELDS.map((field) => {
+                  {docFields(moveType).map((field) => {
                     const doc = documents[field.kind];
                     return (
                       <div key={field.kind} style={{ border: doc ? '1px solid #86efac' : '1px dashed #cbd5e1', background: doc ? '#f0fdf4' : '#f8fafc', borderRadius: '12px', padding: '14px' }}>
@@ -419,7 +423,7 @@ export default function ChangeOfTenancyPage() {
                     style={{ marginTop: '3px', width: '17px', height: '17px', accentColor: '#00b050' }}
                   />
                   <span>
-                    I authorise NexGen Power Solutions Ltd to contact the electricity, gas, broadband
+                    I authorise NexGen Power Solutions to contact the electricity, gas, broadband
                     and water suppliers on my behalf to complete this Change of Tenancy and set up
                     / close the accounts in my name.
                   </span>
