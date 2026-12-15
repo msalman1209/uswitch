@@ -305,8 +305,8 @@ export default function CardMachinesPage() {
         position: 'relative'
       }}>
         <div className="container" style={{ maxWidth: '1100px' }}>
-          <div className="hero-grid">
-            <div>
+          <div className="hero-grid" style={calcCollapsed ? { gridTemplateColumns: '1fr' } : undefined}>
+            <div style={calcCollapsed ? { maxWidth: '720px' } : undefined}>
               <div style={{
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -338,7 +338,9 @@ export default function CardMachinesPage() {
               </div>
             </div>
 
-            {/* Cost Calculator — in the hero so the comparison starts on the main page */}
+            {/* Cost Calculator — in the hero so the comparison starts on the main page.
+                Hidden when arriving from the homepage tab with details already added. */}
+            {!calcCollapsed && (
             <div className="hero-calc-card">
               <h2 style={{ fontSize: '1.15rem', fontWeight: 800, color: '#0f172a', marginBottom: '6px' }}>
                 Work out your cheapest machine
@@ -410,6 +412,7 @@ export default function CardMachinesPage() {
                 Estimates use the headline rates shown. Paynt is quote-only, so it has no estimate. Teya adds £29.99 in months under £2,500 turnover; Shift4 has a £25 monthly processing minimum. Your actual rate may vary.
               </p>
             </div>
+            )}
           </div>
         </div>
       </section>
