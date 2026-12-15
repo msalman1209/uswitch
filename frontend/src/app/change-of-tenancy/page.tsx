@@ -189,8 +189,9 @@ export default function ChangeOfTenancyPage() {
       const data = await parseJsonResponse<any>(response);
       if (!response.ok) throw new Error(data?.error || 'Something went wrong. Please try again.');
       setReference(data?.comparisonId ?? null);
+      // Stay exactly where the customer is — success message replaces the
+      // form in place, no scrolling up or down.
       setDone(true);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err: any) {
       setError(err?.message || 'Something went wrong. Please try again.');
     } finally {
