@@ -632,7 +632,7 @@ function EnergyJourney() {
       </p>
       {gasLeadDone ? (
         <div style={{ background: '#f0fdf4', border: '1px solid #86efac', borderRadius: '10px', padding: '12px 14px', fontSize: '0.9rem', color: '#15803d', fontWeight: 700 }}>
-          ✓ Thanks — we have your details. Our team will email your gas quotes shortly.
+          ✓ Thanks — we have your details. Our team will contact you within 1–2 working days.
         </div>
       ) : (
         <>
@@ -2566,16 +2566,6 @@ function EnergyJourney() {
                 </button>
               </div>
               {renderGasLeadCard()}
-              {gasLeadDone && (
-                <button
-                  type="button"
-                  onClick={() => setGasLeadPopupOpen(false)}
-                  className="btn-primary"
-                  style={{ padding: '11px 22px', fontSize: '0.92rem', marginBottom: '14px' }}
-                >
-                  Continue to deals
-                </button>
-              )}
             </div>
           </div>
         )}
