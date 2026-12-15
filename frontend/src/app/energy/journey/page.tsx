@@ -623,12 +623,12 @@ function EnergyJourney() {
   // Card shown instead of gas packages when live gas tariffs cannot be
   // fetched for this meter: take the customer's email for a manual quote.
   const renderGasLeadCard = () => (
-    <div style={{ background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: '14px', padding: '16px 18px', marginBottom: '12px' }}>
-      <h3 style={{ margin: '0 0 4px', fontSize: '1.02rem', fontWeight: 800, color: '#92400e' }}>
-        Gas tariffs for this meter need a manual quote
+    <div style={{ background: '#f0fdf4', border: '1px solid #86efac', borderRadius: '14px', padding: '16px 18px', marginBottom: '12px' }}>
+      <h3 style={{ margin: '0 0 4px', fontSize: '1.02rem', fontWeight: 800, color: '#166534' }}>
+        We'll get you the best gas quotes
       </h3>
-      <p style={{ margin: '0 0 12px', fontSize: '0.86rem', color: '#78350f' }}>
-        We could not fetch live gas prices for this address online. Leave your details and our energy team will email you the best gas deals for your meter.
+      <p style={{ margin: '0 0 12px', fontSize: '0.86rem', color: '#14532d' }}>
+        Live gas prices aren't available online for this address, but no problem — leave your details and our energy team will check the market for your meter and email you the best gas deals.
       </p>
       {gasLeadDone ? (
         <div style={{ background: '#f0fdf4', border: '1px solid #86efac', borderRadius: '10px', padding: '12px 14px', fontSize: '0.9rem', color: '#15803d', fontWeight: 700 }}>
