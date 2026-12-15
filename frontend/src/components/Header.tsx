@@ -84,77 +84,6 @@ export default function Header() {
 
           {/* Desktop Navigation with Mega-Menus */}
           <div className="nav-menu" onMouseLeave={handleMouseLeave}>
-            {/* Broadband Mega Menu */}
-            <div 
-              className="nav-item"
-              onMouseEnter={() => handleMouseEnter('broadband')}
-              onMouseLeave={handleMouseLeave}
-            >
-              <Link 
-                href="/broadband" 
-                className={`nav-link ${activeMenu === 'broadband' ? 'active-hover' : ''} ${pathname.startsWith('/broadband') ? 'active' : ''}`}
-              >
-                Broadband & TV <ChevronDown size={14} className={`chevron-icon ${activeMenu === 'broadband' ? 'rotate-180' : ''}`} />
-              </Link>
-              <div 
-                className={`mega-menu ${activeMenu === 'broadband' ? 'is-open' : ''}`}
-                onMouseEnter={() => handleMouseEnter('broadband')}
-                onMouseLeave={handleMouseLeave}
-              >
-                <div>
-                  <div className="mega-column-title">Broadband Deals</div>
-                  <div className="mega-link-list">
-                    <Link href="/broadband" className="mega-link-item">
-                      <div className="mega-icon-box"><Wifi size={16} /></div>
-                      <div className="mega-link-text">
-                        <span className="mega-link-title">Compare All Broadband</span>
-                        <span className="mega-link-desc">Save up to £480/yr</span>
-                      </div>
-                    </Link>
-                    <Link href="/broadband" className="mega-link-item">
-                      <div className="mega-icon-box"><Sparkles size={16} /></div>
-                      <div className="mega-link-text">
-                        <span className="mega-link-title">Fibre Broadband</span>
-                        <span className="mega-link-desc">Ultra-fast speeds</span>
-                      </div>
-                    </Link>
-                    <Link href="/broadband" className="mega-link-item">
-                      <div className="mega-icon-box"><Tv size={16} /></div>
-                      <div className="mega-link-text">
-                        <span className="mega-link-title">Broadband & TV Bundles</span>
-                        <span className="mega-link-desc">Sky, Virgin & BT</span>
-                      </div>
-                    </Link>
-                  </div>
-                </div>
-
-                <div>
-                  <div className="mega-column-title">Top Providers</div>
-                  <div className="mega-link-list">
-                    <Link href="/broadband" className="mega-link-item">
-                      <div className="mega-link-text">
-                        <span className="mega-link-title">Sky Broadband</span>
-                        <span className="mega-link-desc">From £26/mo</span>
-                      </div>
-                    </Link>
-                    <Link href="/broadband" className="mega-link-item">
-                      <div className="mega-link-text">
-                        <span className="mega-link-title">Virgin Media</span>
-                        <span className="mega-link-desc">Speeds up to 1.1Gbps</span>
-                      </div>
-                    </Link>
-                    <Link href="/broadband" className="mega-link-item">
-                      <div className="mega-link-text">
-                        <span className="mega-link-title">BT Fibre Broadband</span>
-                        <span className="mega-link-desc">Reliable home WiFi</span>
-                      </div>
-                    </Link>
-                  </div>
-                </div>
-
-              </div>
-            </div>
-
             {/* Energy Mega Menu */}
             <div 
               className="nav-item"
@@ -282,6 +211,77 @@ export default function Header() {
 
               </div>
             </div>
+            {/* Broadband Mega Menu */}
+            <div 
+              className="nav-item"
+              onMouseEnter={() => handleMouseEnter('broadband')}
+              onMouseLeave={handleMouseLeave}
+            >
+              <Link 
+                href="/broadband" 
+                className={`nav-link ${activeMenu === 'broadband' ? 'active-hover' : ''} ${pathname.startsWith('/broadband') ? 'active' : ''}`}
+              >
+                Broadband & TV <ChevronDown size={14} className={`chevron-icon ${activeMenu === 'broadband' ? 'rotate-180' : ''}`} />
+              </Link>
+              <div 
+                className={`mega-menu ${activeMenu === 'broadband' ? 'is-open' : ''}`}
+                onMouseEnter={() => handleMouseEnter('broadband')}
+                onMouseLeave={handleMouseLeave}
+              >
+                <div>
+                  <div className="mega-column-title">Broadband Deals</div>
+                  <div className="mega-link-list">
+                    <Link href="/broadband" className="mega-link-item">
+                      <div className="mega-icon-box"><Wifi size={16} /></div>
+                      <div className="mega-link-text">
+                        <span className="mega-link-title">Compare All Broadband</span>
+                        <span className="mega-link-desc">Save up to £480/yr</span>
+                      </div>
+                    </Link>
+                    <Link href="/broadband" className="mega-link-item">
+                      <div className="mega-icon-box"><Sparkles size={16} /></div>
+                      <div className="mega-link-text">
+                        <span className="mega-link-title">Fibre Broadband</span>
+                        <span className="mega-link-desc">Ultra-fast speeds</span>
+                      </div>
+                    </Link>
+                    <Link href="/broadband" className="mega-link-item">
+                      <div className="mega-icon-box"><Tv size={16} /></div>
+                      <div className="mega-link-text">
+                        <span className="mega-link-title">Broadband & TV Bundles</span>
+                        <span className="mega-link-desc">Sky, Virgin & BT</span>
+                      </div>
+                    </Link>
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mega-column-title">Top Providers</div>
+                  <div className="mega-link-list">
+                    <Link href="/broadband" className="mega-link-item">
+                      <div className="mega-link-text">
+                        <span className="mega-link-title">Sky Broadband</span>
+                        <span className="mega-link-desc">From £26/mo</span>
+                      </div>
+                    </Link>
+                    <Link href="/broadband" className="mega-link-item">
+                      <div className="mega-link-text">
+                        <span className="mega-link-title">Virgin Media</span>
+                        <span className="mega-link-desc">Speeds up to 1.1Gbps</span>
+                      </div>
+                    </Link>
+                    <Link href="/broadband" className="mega-link-item">
+                      <div className="mega-link-text">
+                        <span className="mega-link-title">BT Fibre Broadband</span>
+                        <span className="mega-link-desc">Reliable home WiFi</span>
+                      </div>
+                    </Link>
+                  </div>
+                </div>
+
+              </div>
+            </div>
+
           </div>
 
           {/* Right Actions */}
@@ -333,20 +333,6 @@ export default function Header() {
           <div className="mobile-nav-drawer" id="mobile-nav-drawer">
             <div className="mobile-nav-links">
               <Link 
-                href="/broadband" 
-                className={`mobile-nav-link ${pathname.startsWith('/broadband') ? 'active' : ''}`}
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                <div className="mobile-nav-link-left">
-                  <div className="mobile-icon-box" style={{ color: '#00b050', background: 'rgba(0,176,80,0.1)' }}>
-                    <Wifi size={18} />
-                  </div>
-                  <span>Broadband & TV</span>
-                </div>
-                <ChevronDown size={16} style={{ transform: 'rotate(-90deg)', color: '#94a3b8' }} />
-              </Link>
-
-              <Link 
                 href="/energy" 
                 className={`mobile-nav-link ${pathname.startsWith('/energy') ? 'active' : ''}`}
                 onClick={() => setMobileMenuOpen(false)}
@@ -370,6 +356,19 @@ export default function Header() {
                     <CreditCard size={18} />
                   </div>
                   <span>Card Machines & POS</span>
+                </div>
+                <ChevronDown size={16} style={{ transform: 'rotate(-90deg)', color: '#94a3b8' }} />
+              </Link>
+<Link 
+                href="/broadband" 
+                className={`mobile-nav-link ${pathname.startsWith('/broadband') ? 'active' : ''}`}
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                <div className="mobile-nav-link-left">
+                  <div className="mobile-icon-box" style={{ color: '#00b050', background: 'rgba(0,176,80,0.1)' }}>
+                    <Wifi size={18} />
+                  </div>
+                  <span>Broadband & TV</span>
                 </div>
                 <ChevronDown size={16} style={{ transform: 'rotate(-90deg)', color: '#94a3b8' }} />
               </Link>
