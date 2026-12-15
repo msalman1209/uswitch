@@ -40,7 +40,7 @@ interface SavedDealSummary {
 
 interface AdminLead {
   id: number | string;
-  type?: 'energy' | 'broadband' | 'card-machine';
+  type?: 'energy' | 'broadband' | 'card-machine' | 'gas-quote';
   createdAt?: string;
   customerType: 'residential' | 'business';
   isBusiness: boolean;
@@ -68,6 +68,9 @@ interface AdminLead {
   contractEndDate: string | null;
   signatoryName: string | null;
   signatoryRole: string | null;
+  mprn?: string | null;
+  leadSource?: string | null;
+  gasQuoteReason?: string | null;
   baselineMonthly: number | null;
   baselineAnnual: number | null;
   dealsCount: number;
@@ -142,7 +145,7 @@ export default function AdminLeadsPage() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | 'residential' | 'business' | 'with_email'>('all');
-  const [categoryFilter, setCategoryFilter] = useState<'all' | 'energy' | 'broadband' | 'card-machine'>('all');
+  const [categoryFilter, setCategoryFilter] = useState<'all' | 'energy' | 'broadband' | 'card-machine' | 'gas-quote'>('all');
   const [expandedId, setExpandedId] = useState<string | number | null>(null);
 
   const fetchLeads = useCallback(async (overrideAdminKey?: string) => {
@@ -262,8 +265,9 @@ export default function AdminLeadsPage() {
     const business = leads.filter((l) => (!l.type || l.type === 'energy') && l.isBusiness).length;
     const broadband = leads.filter((l) => l.type === 'broadband').length;
     const cardMachine = leads.filter((l) => l.type === 'card-machine').length;
+    const gasQuote = leads.filter((l) => l.type === 'gas-quote').length;
     const withEmail = leads.filter((l) => Boolean(l.email)).length;
-    return { total, home, business, broadband, cardMachine, withEmail };
+    return { total, home, business, broadband, cardMachine, gasQuote, withEmail };
   }, [leads]);
 
   return (
@@ -286,7 +290,7 @@ export default function AdminLeadsPage() {
               Customer Leads &amp; Comparisons
             </h1>
             <p style={{ color: '#cbd5e1', marginTop: '6px', marginBottom: 0, fontSize: '0.95rem' }}>
-              Every energy, broadband &amp; card-machine comparison with captured email, phone and full selections.
+              Every energy, broadband, card-machine &amp; gas-quote comparison with captured email, phone and full selections.
             </p>
           </div>
 
@@ -421,6 +425,7 @@ export default function AdminLeadsPage() {
                 { label: 'Business Energy Leads', value: stats.business, color: '#7c3aed' },
                 { label: 'Broadband Leads', value: stats.broadband, color: '#ea580c' },
                 { label: 'Card Machine Leads', value: stats.cardMachine, color: '#be185d' },
+                { label: 'Gas Quote Leads', value: stats.gasQuote, color: '#b45309' },
               ].map((card) => (
                 <div
                   key={card.label}
@@ -510,6 +515,7 @@ export default function AdminLeadsPage() {
                   { key: 'energy', label: 'Energy' },
                   { key: 'broadband', label: 'Broadband' },
                   { key: 'card-machine', label: 'Card Machines' },
+                  { key: 'gas-quote', label: 'Gas Quotes' },
                 ].map((tab) => {
                   const active = categoryFilter === tab.key;
                   return (
@@ -607,15 +613,15 @@ export default function AdminLeadsPage() {
                               display: 'inline-flex',
                               alignItems: 'center',
                               gap: '6px',
-                              background: lead.type === 'broadband' ? '#fff7ed' : lead.type === 'card-machine' ? '#fdf2f8' : '#eef2ff',
-                              color: lead.type === 'broadband' ? '#9a3412' : lead.type === 'card-machine' ? '#9d174d' : '#3730a3',
+                              background: lead.type === 'broadband' ? '#fff7ed' : lead.type === 'card-machine' ? '#fdf2f8' : lead.type === 'gas-quote' ? '#fffbeb' : '#eef2ff',
+                              color: lead.type === 'broadband' ? '#9a3412' : lead.type === 'card-machine' ? '#9d174d' : lead.type === 'gas-quote' ? '#92400e' : '#3730a3',
                               padding: '5px 11px',
                               borderRadius: '999px',
                               fontWeight: 700,
                               fontSize: '0.8rem',
                             }}
                           >
-                            {lead.type === 'broadband' ? 'Broadband' : lead.type === 'card-machine' ? 'Card Machines' : 'Energy'}
+                            {lead.type === 'broadband' ? 'Broadband' : lead.type === 'card-machine' ? 'Card Machines' : lead.type === 'gas-quote' ? 'Gas Quote' : 'Energy'}
                           </span>
 
                           {lead.phone && (
@@ -774,6 +780,31 @@ export default function AdminLeadsPage() {
                                 </div>
                                 <div style={{ fontSize: '0.83rem', color: '#00b050', fontWeight: 700, marginTop: '2px' }}>
                                   {lead.topDeal ? `£${Number(lead.topDeal.costMonthly).toFixed(2)}/mo · ${lead.topDeal.speedMbps ?? '—'} Mbps · ${lead.topDeal.contractLength ?? '—'} months` : '—'}
+                                </div>
+                              </div>
+                              <div style={{ background: '#f8fafc', borderRadius: '10px', padding: '12px 14px' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+                                  <MapPin size={13} /> Postcode &amp; Address
+                                </div>
+                                <div style={{ marginTop: '4px', fontWeight: 700, color: '#0f172a', fontSize: '0.94rem' }}>{lead.postcode || '—'}</div>
+                                <div style={{ fontSize: '0.83rem', color: '#475569', marginTop: '2px' }}>{lead.address || 'No street selected'}</div>
+                              </div>
+                            </>
+                          ) : lead.type === 'gas-quote' ? (
+                            <>
+                              <div style={{ background: '#fffbeb', borderRadius: '10px', padding: '12px 14px' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', fontWeight: 700, color: '#92400e', textTransform: 'uppercase' }}>
+                                  <Flame size={13} /> Gas Quote Request
+                                </div>
+                                <div style={{ marginTop: '4px', fontWeight: 700, color: '#0f172a', fontSize: '0.92rem' }}>
+                                  {lead.isBusiness ? (lead.businessName || 'Business') : 'Home'} · Gas {lead.gasUsage ? `${Number(lead.gasUsage).toLocaleString()} kWh/yr` : 'usage —'}
+                                </div>
+                                <div style={{ fontSize: '0.83rem', color: '#475569', marginTop: '2px' }}>
+                                  MPRN: <strong>{lead.mprn || 'Not provided'}</strong>
+                                  {lead.gasSupplier ? <> · Current: <strong>{lead.gasSupplier}</strong></> : null}
+                                </div>
+                                <div style={{ fontSize: '0.8rem', color: '#92400e', marginTop: '2px' }}>
+                                  {lead.gasQuoteReason || 'Live gas tariffs could not be fetched — manual quote needed.'}
                                 </div>
                               </div>
                               <div style={{ background: '#f8fafc', borderRadius: '10px', padding: '12px 14px' }}>
