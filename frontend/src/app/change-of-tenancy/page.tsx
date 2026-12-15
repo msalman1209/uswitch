@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { API_BASE, parseJsonResponse } from '@/lib/api';
 import { getAuthToken } from '@/lib/auth';
+import PostcodeLocationPicker from '@/components/PostcodeLocationPicker';
 
 // Change of Tenancy (COT): when a customer takes over (or leaves) business
 // premises in the UK, they must notify the electricity, gas and broadband
@@ -130,7 +131,7 @@ export default function ChangeOfTenancyPage() {
     if (!contactName.trim()) return setError('Please enter your name.');
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail.trim())) return setError('Please enter a valid email address.');
     if (contactPhone.replace(/\D/g, '').length < 7) return setError('Please enter a valid phone number so our team can reach you.');
-    if (!address.trim()) return setError('Please enter the property address.');
+    if (!address.trim()) return setError('Please enter the postcode and select your property address from the list.');
     if (!postcode.trim()) return setError('Please enter the property postcode.');
     if (!moveDate) return setError(moveType === 'move-in' ? 'Please enter your move-in date.' : 'Please enter your move-out date.');
     if (services.length === 0) return setError('Please select at least one service (electricity, gas, broadband or water).');
@@ -285,12 +286,15 @@ export default function ChangeOfTenancyPage() {
                 <h2 style={sectionTitleStyle}>The property</h2>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px', marginBottom: '28px' }}>
                   <div style={{ gridColumn: 'span 2', minWidth: 'min(100%, 220px)' }}>
-                    <label style={labelStyle}>Property address *</label>
-                    <input className="form-control" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Shop / unit address" autoComplete="street-address" />
-                  </div>
-                  <div>
-                    <label style={labelStyle}>Postcode *</label>
-                    <input className="form-control" value={postcode} onChange={(e) => setPostcode(e.target.value)} placeholder="e.g. WF1 1UT" autoComplete="postal-code" />
+                    <PostcodeLocationPicker
+                      postcode={postcode}
+                      onPostcodeChange={setPostcode}
+                      selectedAddress={address}
+                      onAddressChange={setAddress}
+                      customerType="business"
+                      label="Property postcode & address *"
+                      onClearError={() => setError('')}
+                    />
                   </div>
                   <div>
                     <label style={labelStyle}>{moveType === 'move-in' ? 'Move-in date *' : 'Move-out date *'}</label>
