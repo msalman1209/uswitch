@@ -2443,7 +2443,7 @@ function EnergyJourney() {
                               </span>
                             ) : (
                               <span style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: '#92400e', marginTop: '4px' }}>
-                                Pre-live payment: £{deal.costMonthly} (one month upfront)
+                                Pre-live payment: £{deal.costMonthly} (one month upfront) you don't need to pay if pass credit check
                               </span>
                             )
                           )}
