@@ -121,6 +121,9 @@ export default function Header() {
                   </div>
                 </div>
 
+                <Link href="/energy/journey" className="mega-quote-btn">
+                  Get a Quote
+                </Link>
               </div>
             </div>
 
@@ -181,6 +184,9 @@ export default function Header() {
                   </div>
                 </div>
 
+                <Link href="/card-machines" className="mega-quote-btn">
+                  Get a Quote
+                </Link>
               </div>
             </div>
             {/* Broadband Mega Menu */}
@@ -227,30 +233,9 @@ export default function Header() {
                   </div>
                 </div>
 
-                <div>
-                  <div className="mega-column-title">Top Providers</div>
-                  <div className="mega-link-list">
-                    <Link href="/broadband" className="mega-link-item">
-                      <div className="mega-link-text">
-                        <span className="mega-link-title">Sky Broadband</span>
-                        <span className="mega-link-desc">From £26/mo</span>
-                      </div>
-                    </Link>
-                    <Link href="/broadband" className="mega-link-item">
-                      <div className="mega-link-text">
-                        <span className="mega-link-title">Virgin Media</span>
-                        <span className="mega-link-desc">Speeds up to 1.1Gbps</span>
-                      </div>
-                    </Link>
-                    <Link href="/broadband" className="mega-link-item">
-                      <div className="mega-link-text">
-                        <span className="mega-link-title">BT Fibre Broadband</span>
-                        <span className="mega-link-desc">Reliable home WiFi</span>
-                      </div>
-                    </Link>
-                  </div>
-                </div>
-
+                <Link href="/broadband" className="mega-quote-btn">
+                  Get a Quote
+                </Link>
               </div>
             </div>
 
