@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   KeyRound, LogIn, LogOut, Zap, Flame, Wifi, Droplets,
   FileUp, CheckCircle2, ShieldCheck, ClipboardList, PhoneCall, FileCheck2
@@ -113,6 +113,16 @@ export default function ChangeOfTenancyPage() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
+  const successRef = useRef<HTMLDivElement>(null);
+
+  // After submit, land exactly on the success message and stay there —
+  // the form is replaced by a short card, so without this the page would
+  // end up showing the footer.
+  useEffect(() => {
+    if (done) {
+      successRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [done]);
   const [reference, setReference] = useState<string | number | null>(null);
 
   const toggleService = (key: string) => {
@@ -189,8 +199,6 @@ export default function ChangeOfTenancyPage() {
       const data = await parseJsonResponse<any>(response);
       if (!response.ok) throw new Error(data?.error || 'Something went wrong. Please try again.');
       setReference(data?.comparisonId ?? null);
-      // Stay exactly where the customer is — success message replaces the
-      // form in place, no scrolling up or down.
       setDone(true);
     } catch (err: any) {
       setError(err?.message || 'Something went wrong. Please try again.');
@@ -225,7 +233,7 @@ export default function ChangeOfTenancyPage() {
       <section style={{ padding: '44px 0 72px', background: '#f8fafc' }}>
         <div className="container">
           {done ? (
-            <div style={{ maxWidth: '680px', margin: '0 auto', background: '#f0fdf4', border: '1px solid #86efac', borderRadius: '16px', padding: '32px 28px', textAlign: 'center' }}>
+            <div ref={successRef} style={{ maxWidth: '680px', margin: '0 auto', background: '#f0fdf4', border: '1px solid #86efac', borderRadius: '16px', padding: '32px 28px', textAlign: 'center', scrollMarginTop: '100px' }}>
               <CheckCircle2 size={44} color="#00b050" style={{ marginBottom: '12px' }} />
               <h2 style={{ margin: '0 0 8px', fontSize: '1.4rem', fontWeight: 800, color: '#166534' }}>
                 Thanks — we have your Change of Tenancy request
