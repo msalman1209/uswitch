@@ -210,16 +210,16 @@ export default function ChangeOfTenancyPage() {
   return (
     <div>
       {/* Hero */}
-      <section className="hero-wrapper" style={{ background: 'linear-gradient(180deg, #071e3d 0%, #0a192f 100%)', padding: '34px 0 38px' }}>
+      <section className="hero-wrapper" style={{ background: 'linear-gradient(180deg, #071e3d 0%, #0a192f 100%)', padding: '24px 0 20px' }}>
         <div className="container">
           <div style={{ maxWidth: '760px' }}>
-            <div className="hero-badge">
+            <div className="hero-badge" style={{ marginBottom: '12px' }}>
               <KeyRound size={16} /> Change of Tenancy (COT)
             </div>
-            <h1 className="hero-title" style={{ fontSize: 'clamp(1.9rem, 3.5vw, 2.6rem)', marginBottom: '12px' }}>
+            <h1 className="hero-title" style={{ fontSize: 'clamp(1.7rem, 3vw, 2.3rem)', marginBottom: '8px' }}>
               Moving in or out? <span>We handle your utilities.</span>
             </h1>
-            <p className="hero-subtitle">
+            <p className="hero-subtitle" style={{ fontSize: '1rem', lineHeight: 1.55, marginBottom: 0 }}>
               When you take over or leave business premises, the electricity, gas and broadband
               companies must be told — and they ask for meter readings, photo ID and your lease
               agreement. Send it all to us in one form and
@@ -230,7 +230,7 @@ export default function ChangeOfTenancyPage() {
         </div>
       </section>
 
-      <section style={{ padding: '30px 0 72px', background: '#f8fafc' }}>
+      <section style={{ padding: '22px 0 72px', background: '#f8fafc' }}>
         <div className="container">
           {done ? (
             <div ref={successRef} style={{ maxWidth: '680px', margin: '0 auto', background: '#f0fdf4', border: '1px solid #86efac', borderRadius: '16px', padding: '32px 28px', textAlign: 'center', scrollMarginTop: '100px' }}>
