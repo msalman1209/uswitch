@@ -104,14 +104,14 @@ export default function Header() {
                 <div>
                   <div className="mega-column-title">Compare Tariffs</div>
                   <div className="mega-link-list">
-                    <Link href="/energy" className="mega-link-item">
+                    <Link href="/energy?topic=gas-electricity" className="mega-link-item">
                       <div className="mega-icon-box"><Zap size={16} /></div>
                       <div className="mega-link-text">
                         <span className="mega-link-title">Gas & Electricity</span>
                         <span className="mega-link-desc">Dual fuel savings</span>
                       </div>
                     </Link>
-                    <Link href="/energy" className="mega-link-item">
+                    <Link href="/energy?topic=green-energy" className="mega-link-item">
                       <div className="mega-icon-box"><Sun size={16} /></div>
                       <div className="mega-link-text">
                         <span className="mega-link-title">Green Energy Tariffs</span>
@@ -147,14 +147,14 @@ export default function Header() {
                 <div>
                   <div className="mega-column-title">Card Terminals</div>
                   <div className="mega-link-list">
-                    <Link href="/card-machines" className="mega-link-item">
+                    <Link href="/card-machines?topic=countertop" className="mega-link-item">
                       <div className="mega-icon-box"><CreditCard size={16} /></div>
                       <div className="mega-link-text">
                         <span className="mega-link-title">Countertop Terminals</span>
                         <span className="mega-link-desc">Fast, reliable retail checkout</span>
                       </div>
                     </Link>
-                    <Link href="/card-machines" className="mega-link-item">
+                    <Link href="/card-machines?topic=portable" className="mega-link-item">
                       <div className="mega-icon-box"><CreditCard size={16} /></div>
                       <div className="mega-link-text">
                         <span className="mega-link-title">Portable & Mobile Readers</span>
@@ -167,14 +167,14 @@ export default function Header() {
                 <div>
                   <div className="mega-column-title">Merchant Solutions</div>
                   <div className="mega-link-list">
-                    <Link href="/card-machines" className="mega-link-item">
+                    <Link href="/card-machines?topic=next-day-payouts" className="mega-link-item">
                       <div className="mega-icon-box"><Sparkles size={16} /></div>
                       <div className="mega-link-text">
                         <span className="mega-link-title">Next-Day Payouts</span>
                         <span className="mega-link-desc">Faster business cashflow</span>
                       </div>
                     </Link>
-                    <Link href="/card-machines" className="mega-link-item">
+                    <Link href="/card-machines?topic=virtual-pos" className="mega-link-item">
                       <div className="mega-icon-box"><CreditCard size={16} /></div>
                       <div className="mega-link-text">
                         <span className="mega-link-title">Virtual POS & Terminals</span>
@@ -209,21 +209,21 @@ export default function Header() {
                 <div>
                   <div className="mega-column-title">Broadband Deals</div>
                   <div className="mega-link-list">
-                    <Link href="/broadband" className="mega-link-item">
+                    <Link href="/broadband?topic=all" className="mega-link-item">
                       <div className="mega-icon-box"><Wifi size={16} /></div>
                       <div className="mega-link-text">
                         <span className="mega-link-title">Compare All Broadband</span>
                         <span className="mega-link-desc">Save up to £480/yr</span>
                       </div>
                     </Link>
-                    <Link href="/broadband" className="mega-link-item">
+                    <Link href="/broadband?topic=fibre" className="mega-link-item">
                       <div className="mega-icon-box"><Sparkles size={16} /></div>
                       <div className="mega-link-text">
                         <span className="mega-link-title">Fibre Broadband</span>
                         <span className="mega-link-desc">Ultra-fast speeds</span>
                       </div>
                     </Link>
-                    <Link href="/broadband" className="mega-link-item">
+                    <Link href="/broadband?topic=bundles" className="mega-link-item">
                       <div className="mega-icon-box"><Tv size={16} /></div>
                       <div className="mega-link-text">
                         <span className="mega-link-title">Broadband & TV Bundles</span>
