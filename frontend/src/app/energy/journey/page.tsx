@@ -534,7 +534,8 @@ function EnergyJourney() {
         mpan: mpan.replace(/\D/g, '') || undefined,
         mprn: mprn.replace(/\D/g, '') || undefined,
         fuelType,
-        creditsafeId: sendCreditsafeId
+        creditsafeId: sendCreditsafeId,
+        creditChecked: creditPriceRequested && creditCheckConfirmed
       };
 
       const response = await fetch(`${API_BASE}/energy/jellyfish/search`, {
@@ -2170,9 +2171,7 @@ function EnergyJourney() {
                     </p>
                     {creditPricesApplied && creditCheckResult && (
                       <div style={{ background: '#f0fdf4', border: '1px solid #86efac', borderRadius: '10px', padding: '10px 12px', marginBottom: '12px', fontSize: '0.85rem', color: '#15803d', fontWeight: 700 }}>
-                        ✓ {appliedCreditsafeId
-                          ? `Showing credit-checked prices (Creditsafe) for ${creditCheckResult.companyName}`
-                          : `Company confirmed — ${creditCheckResult.companyName}. Standard rates shown; the confirmed check is saved for switching.`}
+                        ✓ Showing credit-checked prices for {creditCheckResult.companyName} — reduced rate applied, and no pre-live upfront payment.
                       </div>
                     )}
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
@@ -2279,7 +2278,7 @@ function EnergyJourney() {
                               Show credit-checked prices
                             </button>
                             <span style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '8px', display: 'block' }}>
-                              Without a Creditsafe ID, Medusa shows the same rates — the confirmed check is saved and will be used when you switch, so the modal will not ask again.
+                              Your confirmed company check applies the reduced credit-checked rate and removes the pre-live upfront payment. The check is saved, so the switch form will not ask again.
                             </span>
                           </div>
                         )}
@@ -2437,6 +2436,17 @@ function EnergyJourney() {
                         <div>
                           <span className="deal-price-monthly">£{deal.costMonthly}</span>
                           <span className="deal-price-annual">£{deal.costAnnual} / yr</span>
+                          {customerType === 'business' && (
+                            creditCheckConfirmed ? (
+                              <span style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#15803d', marginTop: '4px' }}>
+                                ✓ No pre-live payment — credit check passed
+                              </span>
+                            ) : (
+                              <span style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: '#92400e', marginTop: '4px' }}>
+                                Pre-live payment: £{deal.costMonthly} (one month upfront)
+                              </span>
+                            )
+                          )}
                         </div>
 
                         {/* Savings & Switch CTA */}
@@ -2474,11 +2484,6 @@ function EnergyJourney() {
                                   <span style={{ display: 'block', fontWeight: 800, color: 'var(--brand-primary)', fontSize: '1rem' }}>
                                     {(deal.elecUnitRate * 100).toFixed(3)}p / kWh
                                   </span>
-                                  {deal.elecBaseUnitRate !== undefined && (
-                                    <span style={{ fontSize: '0.75rem', color: '#059669', display: 'block', marginTop: '2px' }}>
-                                      Base: {(deal.elecBaseUnitRate * 100).toFixed(3)}p + Uplift: +{(deal.elecUpliftPence || 0).toFixed(1)}p
-                                    </span>
-                                  )}
                                 </div>
                                 <div>
                                   <span style={{ fontSize: '0.75rem', color: '#64748b', textTransform: 'uppercase', fontWeight: 700, display: 'block' }}>Elec Standing Charge</span>
@@ -2498,11 +2503,6 @@ function EnergyJourney() {
                                   <span style={{ display: 'block', fontWeight: 800, color: 'var(--brand-primary)', fontSize: '1rem' }}>
                                     {(deal.gasUnitRate * 100).toFixed(3)}p / kWh
                                   </span>
-                                  {deal.gasBaseUnitRate !== undefined && (
-                                    <span style={{ fontSize: '0.75rem', color: '#059669', display: 'block', marginTop: '2px' }}>
-                                      Base: {(deal.gasBaseUnitRate * 100).toFixed(3)}p + Uplift: +{(deal.gasUpliftPence || 0).toFixed(1)}p
-                                    </span>
-                                  )}
                                 </div>
                                 <div>
                                   <span style={{ fontSize: '0.75rem', color: '#64748b', textTransform: 'uppercase', fontWeight: 700, display: 'block' }}>Gas Standing Charge</span>
@@ -2637,6 +2637,13 @@ function EnergyJourney() {
                       <span style={{ fontWeight: 800, color: '#166534', fontSize: '1.05rem' }}>{switchModalDeal.planName}</span>
                       <span style={{ fontWeight: 900, color: '#166534', fontSize: '1.15rem' }}>£{switchModalDeal.costMonthly}/mo</span>
                     </div>
+                    {customerType === 'business' && (
+                      <div style={{ fontSize: '0.85rem', fontWeight: 700, color: creditCheckConfirmed ? '#15803d' : '#92400e', marginBottom: '6px' }}>
+                        {creditCheckConfirmed
+                          ? '✓ No pre-live payment — credit check passed'
+                          : `Pre-live payment: £${switchModalDeal.costMonthly} (one month upfront before supply starts)`}
+                      </div>
+                    )}
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', color: '#15803d', flexWrap: 'wrap', gap: '8px' }}>
                       <span>Estimated Annual Savings: <strong>Save £{switchModalDeal.savingAnnual}/year</strong></span>
                       {switchModalDeal.costAnnual ? (<span>Annual Cost: <strong>£{switchModalDeal.costAnnual}/year</strong></span>) : null}
@@ -3106,15 +3113,8 @@ function EnergyJourney() {
                     {policyAccordionOpen === 'tpi' && (
                       <div className="policy-accordion-body">
                         <p style={{ margin: '0 0 6px' }}>
-                          In compliance with Ofgem supply licence regulations, our broker intermediary fee is built directly into the energy supplier unit rate according to our transparent volume schedule:
+                          In compliance with Ofgem supply licence regulations, our broker intermediary fee is built directly into the energy supplier unit rate shown.
                         </p>
-                        <div style={{ background: '#f8fafc', padding: '8px 12px', borderRadius: '8px', margin: '6px 0', fontSize: '0.76rem' }}>
-                          • Electricity Volume Uplift: <strong>{comparisonResults?.results?.volumeTier?.electricity?.ratePence || comparisonResults?.results?.volumeTier?.elec?.ratePence || 2}p / kWh</strong><br />
-                          {fuelType !== 'electricity' && (
-                            <>• Gas Volume Uplift: <strong>{comparisonResults?.results?.volumeTier?.gas?.ratePence || 1}p / kWh</strong><br /></>
-                          )}
-                          • Estimated Annual Broker Commission: <strong>£{((comparisonResults?.results?.volumeTier?.totalBrokerFeeAnnual ?? comparisonResults?.results?.volumeTier?.totalAnnualBrokerFee) || 0).toLocaleString()} / year</strong>
-                        </div>
                         <p style={{ margin: 0, fontSize: '0.74rem', color: '#64748b' }}>
                           This commission is paid directly to NexGen Power Solutions by the chosen energy supplier over the duration of your contract. No separate broker invoice will be issued.
                         </p>
