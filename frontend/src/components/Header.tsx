@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import {
   Wifi, Zap, CreditCard, ChevronDown,
-  User, LogOut, LayoutDashboard, Flame, Sun, Tv,
+  User, LogOut, LayoutDashboard, Sun, Tv,
   Home, Sparkles, Menu, X
 } from 'lucide-react';
 import { clearAuthSession, getStoredUser } from '@/lib/auth';
@@ -116,34 +116,6 @@ export default function Header() {
                       <div className="mega-link-text">
                         <span className="mega-link-title">Green Energy Tariffs</span>
                         <span className="mega-link-desc">100% renewable power</span>
-                      </div>
-                    </Link>
-                    <Link href="/energy" className="mega-link-item">
-                      <div className="mega-icon-box"><Flame size={16} /></div>
-                      <div className="mega-link-text">
-                        <span className="mega-link-title">Boiler Cover & Replacement</span>
-                        <span className="mega-link-desc">Protect your home</span>
-                      </div>
-                    </Link>
-                  </div>
-                </div>
-
-                <div>
-                  <div className="mega-column-title">Energy Suppliers</div>
-                  <div className="mega-link-list">
-                    <Link href="/energy" className="mega-link-item">
-                      <div className="mega-link-text">
-                        <span className="mega-link-title">Octopus Energy</span>
-                      </div>
-                    </Link>
-                    <Link href="/energy" className="mega-link-item">
-                      <div className="mega-link-text">
-                        <span className="mega-link-title">British Gas</span>
-                      </div>
-                    </Link>
-                    <Link href="/energy" className="mega-link-item">
-                      <div className="mega-link-text">
-                        <span className="mega-link-title">E.ON Next & OVO</span>
                       </div>
                     </Link>
                   </div>
