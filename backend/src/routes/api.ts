@@ -1210,7 +1210,8 @@ export async function createJellyfishSearch(req: AuthRequest, res: Response) {
     mpan,
     mprn,
     mpxn,
-    creditsafeId
+    creditsafeId,
+    creditChecked
   } = req.body;
 
   // Optional Creditsafe ID from a confirmed credit check (results page
@@ -1263,6 +1264,21 @@ export async function createJellyfishSearch(req: AuthRequest, res: Response) {
     const elecUplift = calculateVolumeUplift(elecUsage, 'electricity');
     const gasUplift = calculateVolumeUplift(gasUsage, 'gas');
 
+    // Credit-checked pricing: after a confirmed active-LTD Companies House
+    // check (CRN), quote with 0.5p/kWh less commission (minimum 0.5p) so the
+    // customer actually sees a lower price. Medusa itself only reduces the
+    // supplier price when a Creditsafe ID is supplied, which most customers
+    // do not have — this reduction is NexGen's own margin, applied openly.
+    const creditCheckedApplied = Boolean(creditChecked) && isCommercial;
+    if (creditCheckedApplied) {
+      for (const uplift of [elecUplift, gasUplift]) {
+        uplift.ratePence = Math.max(0.5, uplift.ratePence - 0.5);
+        uplift.ratePerKwh = uplift.ratePence / 100;
+        uplift.annualBrokerFee = parseFloat((uplift.kwh * uplift.ratePerKwh).toFixed(2));
+        uplift.tierLabel = `${uplift.tierLabel} credit-checked`;
+      }
+    }
+
     const totalBrokerFeeAnnual = parseFloat((
       (fuelType !== 'gas' ? elecUplift.annualBrokerFee : 0) +
       (fuelType !== 'electricity' ? gasUplift.annualBrokerFee : 0)
@@ -1273,6 +1289,7 @@ export async function createJellyfishSearch(req: AuthRequest, res: Response) {
     const volumeTierSummary = {
       electricity: elecUplift,
       gas: gasUplift,
+      creditCheckedApplied,
       totalBrokerFeeAnnual,
       totalBrokerFeeMonthly,
       schedule: [
