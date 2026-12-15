@@ -411,7 +411,7 @@ const MOCK_MOBILE_DEALS = [
 const recentComparisonLeads: Array<{
   id: string | number;
   userId: number | null;
-  type: 'energy' | 'broadband' | 'card-machine';
+  type: 'energy' | 'broadband' | 'card-machine' | 'gas-quote';
   inputData: Record<string, any>;
   results: Record<string, any>;
   createdAt: string;
@@ -515,7 +515,7 @@ async function persistEnergyComparison(params: {
 
 async function persistComparison(params: {
   userId: number | null;
-  type: 'energy' | 'broadband' | 'card-machine';
+  type: 'energy' | 'broadband' | 'card-machine' | 'gas-quote';
   inputData: Record<string, any>;
   results: Record<string, any>;
 }): Promise<number | string> {
@@ -719,6 +719,56 @@ export async function saveCardMachineLead(req: AuthRequest, res: Response) {
   return res.json({ success: true, comparisonId: savedId, message: 'Thanks — we will be in touch shortly.' });
 }
 router.post('/comparisons/card-machines/lead', optionalAuth, saveCardMachineLead);
+
+// Save a gas-quote lead: when live gas tariffs cannot be fetched for a meter
+// (e.g. a business search quoted on the domestic benchmark meter, which
+// Medusa refuses at any commission), the results page asks for the
+// customer's email instead of showing gas packages, and the lead lands in
+// admin under "Gas Quotes" for a manual quote. Name + email required,
+// phone optional. Guests can submit — no login required.
+export async function saveGasQuoteLead(req: AuthRequest, res: Response) {
+  const body = req.body || {};
+  if (!body.contactName || !String(body.contactName).trim()) {
+    return res.status(400).json({ error: 'Please enter your name.' });
+  }
+  if (!body.customerEmail || !EMAIL_RE.test(String(body.customerEmail).trim())) {
+    return res.status(400).json({ error: 'Please enter a valid email address.' });
+  }
+  const phoneRaw = body.contactPhone ? String(body.contactPhone).trim() : '';
+  if (phoneRaw && phoneRaw.replace(/\D/g, '').length < 7) {
+    return res.status(400).json({ error: 'Please enter a valid phone number, or leave it blank.' });
+  }
+
+  const inputData = {
+    contactName: String(body.contactName).trim(),
+    customerEmail: String(body.customerEmail).trim(),
+    contactPhone: phoneRaw || null,
+    postcode: body.postcode || null,
+    address: body.address || null,
+    customerType: body.customerType || null,
+    isBusiness: Boolean(body.isBusiness || body.customerType === 'business'),
+    businessName: body.businessName || null,
+    fuelType: body.fuelType || 'gas',
+    gasUsage: body.gasUsage != null ? Number(body.gasUsage) : null,
+    elecUsage: body.elecUsage != null ? Number(body.elecUsage) : null,
+    currentSupplier: body.currentSupplier || null,
+    gasSupplier: body.gasSupplier || null,
+    mprn: body.mprn || null,
+    notice: body.notice || null,
+    searchComparisonId: body.comparisonId ?? null,
+    leadSource: 'gas-no-tariffs'
+  };
+  const results = { deals: [], lead: true, gasQuoteRequest: true };
+
+  const savedId = await persistComparison({
+    userId: req.user ? req.user.id : null,
+    type: 'gas-quote',
+    inputData,
+    results
+  });
+  return res.json({ success: true, comparisonId: savedId, message: 'Thanks — we will email your gas quotes shortly.' });
+}
+router.post('/comparisons/gas-quote/lead', optionalAuth, saveGasQuoteLead);
 
 export async function runSimComparison(req: AuthRequest, res: Response) {
   const { postcode, currentProvider, contractStatus } = req.body;
@@ -3300,6 +3350,9 @@ function formatComparisonLead(record: any) {
     contractEndDate: input.contractEndDate || null,
     signatoryName: input.signatoryName || null,
     signatoryRole: input.signatoryRole || null,
+    mprn: input.mprn || null,
+    leadSource: input.leadSource || null,
+    gasQuoteReason: input.notice || null,
     baselineMonthly: results.currentPlan?.costMonthly ?? null,
     baselineAnnual: results.currentPlan?.costAnnual ?? null,
     dealsCount: deals.length,
@@ -3367,7 +3420,7 @@ export async function getAdminLeads(req: AuthRequest, res: Response) {
 
   try {
     dbRows = await Comparison.findAll({
-      where: { type: ['energy', 'broadband', 'card-machine'] },
+      where: { type: ['energy', 'broadband', 'card-machine', 'gas-quote'] },
       include: [
         { model: User, as: 'user', attributes: ['id', 'email', 'firstName', 'lastName', 'phone'] },
         { model: SavedDeal, as: 'savedDeals', attributes: ['id', 'supplierName', 'planName', 'costMonthly', 'costAnnual', 'savingAnnual', 'status', 'createdAt'] }
