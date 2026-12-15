@@ -37,7 +37,6 @@ function EnergyLanding() {
       title: <>Compare Gas & Electricity. <span>Lower Your Bills.</span></>,
       subtitle: 'Compare cheap fixed tariffs and 100% green energy options from top UK suppliers in under 3 minutes.',
     };
-
   const [customerType, setCustomerType] = useState<'residential' | 'business'>(initialType);
   const [fuelType, setFuelType] = useState<'both' | 'electricity' | 'gas'>(initialFuel);
   const [postcode, setPostcode] = useState(initialPostcode);
