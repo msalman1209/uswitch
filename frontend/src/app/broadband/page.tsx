@@ -1,12 +1,45 @@
 'use client';
 
 import React, { useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { Wifi, Gauge, Tv, Sparkles, ArrowRight } from 'lucide-react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Wifi, Gauge, Tv, Sparkles, ArrowRight, RefreshCw } from 'lucide-react';
 import PostcodeLocationPicker from '@/components/PostcodeLocationPicker';
 
-export default function BroadbandLanding() {
+export default function BroadbandLandingPage() {
+  return (
+    <React.Suspense fallback={
+      <div className="flex-center" style={{ minHeight: '60vh', flexDirection: 'column', gap: '16px' }}>
+        <RefreshCw size={36} className="animate-spin" style={{ color: '#00b050' }} />
+        <p style={{ fontWeight: 600, color: '#0a192f' }}>Loading Broadband Comparison...</p>
+      </div>
+    }>
+      <BroadbandLanding />
+    </React.Suspense>
+  );
+}
+
+function BroadbandLanding() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  // Navbar dropdown topic: relevant hero content for the selected option
+  const topic = searchParams.get('topic') || 'all';
+  const heroContent = topic === 'fibre'
+    ? {
+        badge: 'Superfast Fibre Broadband',
+        title: <>Fibre Broadband. <span>Speeds Up To 1.1Gbps.</span></>,
+        subtitle: 'Compare ultra-fast full-fibre deals available at your exact postcode — stream, game and work from home without buffering, from top UK providers.',
+      }
+    : topic === 'bundles'
+    ? {
+        badge: 'Broadband & TV Bundles',
+        title: <>Broadband + TV. <span>One Simple Bill.</span></>,
+        subtitle: 'Compare Sky, Virgin Media and BT broadband and TV bundles at your postcode — premium channels, sport and superfast speeds in one package.',
+      }
+    : {
+        badge: "UK's #1 Broadband Comparison Service",
+        title: <>Compare Broadband Deals & <span>Save Up To £480</span></>,
+        subtitle: 'Find superfast fibre & TV packages available at your exact postcode from BT, Sky, Virgin Media, Vodafone, and more.',
+      };
   const [postcode, setPostcode] = useState('');
   const [selectedAddress, setSelectedAddress] = useState('');
   const [error, setError] = useState('');
@@ -44,13 +77,13 @@ export default function BroadbandLanding() {
           <div className="hero-grid">
             <div>
               <div className="hero-badge">
-                <Wifi size={16} /> UK's #1 Broadband Comparison Service
+                {topic === 'bundles' ? <Tv size={16} /> : topic === 'fibre' ? <Gauge size={16} /> : <Wifi size={16} />} {heroContent.badge}
               </div>
               <h1 className="hero-title">
-                Compare Broadband Deals & <span>Save Up To £480</span>
+                {heroContent.title}
               </h1>
               <p className="hero-subtitle">
-                Find superfast fibre & TV packages available at your exact postcode from BT, Sky, Virgin Media, Vodafone, and more.
+                {heroContent.subtitle}
               </p>
               
             </div>
