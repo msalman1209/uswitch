@@ -4,6 +4,7 @@ import jwt from 'jsonwebtoken';
 import { User, Comparison, SavedDeal, SmartMeter } from '../models';
 import { jellyfishService } from '../services/jellyfishService';
 import { lookupCompany, CompaniesHouseError } from '../services/companiesHouseService';
+import { isCloudinaryConfigured, uploadCotDocument, cotDocumentDownloadUrl } from '../services/cloudinaryService';
 
 const router = Router();
 const JWT_SECRET = process.env.JWT_SECRET || 'uswitchsecrettokenkey123!';
@@ -821,7 +822,7 @@ export async function saveChangeOfTenancyLead(req: AuthRequest, res: Response) {
   if (rawDocs.length > COT_MAX_DOCS) {
     return res.status(400).json({ error: `Please attach at most ${COT_MAX_DOCS} documents.` });
   }
-  const documents: Array<{ kind: string; fileName: string; mimeType: string; sizeBytes: number; dataBase64: string }> = [];
+  const documents: Array<Record<string, any>> = [];
   let totalBase64 = 0;
   for (const doc of rawDocs) {
     const kind = COT_DOC_KINDS.includes(String(doc?.kind)) ? String(doc.kind) : 'other';
@@ -834,13 +835,28 @@ export async function saveChangeOfTenancyLead(req: AuthRequest, res: Response) {
       return res.status(400).json({ error: 'One of the documents is too large. Please upload a smaller photo or PDF (max 2MB each).' });
     }
     totalBase64 += dataBase64.length;
-    documents.push({
-      kind,
-      fileName: String(doc?.fileName || `${kind}.jpg`).slice(0, 120),
-      mimeType,
-      sizeBytes: Math.floor((dataBase64.length * 3) / 4),
-      dataBase64
-    });
+    const fileName = String(doc?.fileName || `${kind}.jpg`).slice(0, 120);
+    const sizeBytes = Math.floor((dataBase64.length * 3) / 4);
+    // Prefer Cloudinary (authenticated/private assets) when configured;
+    // fall back to storing the file with the lead so submissions never fail
+    // because of storage setup.
+    const uploaded = isCloudinaryConfigured()
+      ? await uploadCotDocument({ kind, fileName, mimeType, dataBase64 })
+      : null;
+    if (uploaded) {
+      documents.push({
+        kind,
+        fileName,
+        mimeType,
+        sizeBytes,
+        storage: 'cloudinary',
+        publicId: uploaded.publicId,
+        resourceType: uploaded.resourceType,
+        format: uploaded.format
+      });
+    } else {
+      documents.push({ kind, fileName, mimeType, sizeBytes, storage: 'database', dataBase64 });
+    }
   }
   if (totalBase64 > COT_MAX_TOTAL_BASE64) {
     return res.status(400).json({ error: 'The documents together are too large. Please upload smaller photos or fewer files.' });
@@ -3624,13 +3640,33 @@ export async function downloadAdminLeadDocument(req: AuthRequest, res: Response)
     if (fallback) inputData = fallback.inputData;
   }
   const doc = inputData && Array.isArray(inputData.documents) ? inputData.documents[index] : null;
-  if (!doc || !doc.dataBase64) {
+  if (!doc || (!doc.dataBase64 && !doc.publicId)) {
     return res.status(404).json({ error: 'Document not found.' });
   }
-  const buffer = Buffer.from(String(doc.dataBase64), 'base64');
   const safeName = String(doc.fileName || 'document').replace(/[^\w.\- ]+/g, '_');
   res.setHeader('Content-Type', String(doc.mimeType || 'application/octet-stream'));
   res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+  // Cloudinary-stored document: fetch via a signed private download URL and
+  // stream it to the admin (the signed URL never reaches the browser).
+  if (doc.storage === 'cloudinary' && doc.publicId) {
+    const downloadUrl = cotDocumentDownloadUrl(doc);
+    if (!downloadUrl) {
+      return res.status(503).json({ error: 'Document storage is not configured on the server.' });
+    }
+    try {
+      const upstream = await fetch(downloadUrl);
+      if (!upstream.ok) {
+        console.warn('Cloudinary COT download failed:', upstream.status);
+        return res.status(502).json({ error: 'Could not fetch the document from storage.' });
+      }
+      const buffer = Buffer.from(await upstream.arrayBuffer());
+      return res.send(buffer);
+    } catch (err: any) {
+      console.warn('Cloudinary COT download error:', err?.message || err);
+      return res.status(502).json({ error: 'Could not fetch the document from storage.' });
+    }
+  }
+  const buffer = Buffer.from(String(doc.dataBase64), 'base64');
   return res.send(buffer);
 }
 router.get('/admin/leads/:id/documents/:index', optionalAuth, downloadAdminLeadDocument);
