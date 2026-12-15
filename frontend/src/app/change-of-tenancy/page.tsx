@@ -97,7 +97,7 @@ export default function ChangeOfTenancyPage() {
   const [address, setAddress] = useState('');
   const [postcode, setPostcode] = useState('');
   const [moveDate, setMoveDate] = useState('');
-  const [services, setServices] = useState<string[]>(['electricity', 'gas', 'broadband']);
+  const [services, setServices] = useState<string[]>(['electricity', 'gas']);
   const [elecReading, setElecReading] = useState('');
   const [gasReading, setGasReading] = useState('');
   const [elecSupplier, setElecSupplier] = useState('');
@@ -419,7 +419,7 @@ export default function ChangeOfTenancyPage() {
                     style={{ marginTop: '3px', width: '17px', height: '17px', accentColor: '#00b050' }}
                   />
                   <span>
-                    I authorise NexGen Power Solutions to contact the electricity, gas, broadband
+                    I authorise NexGen Power Solutions Ltd to contact the electricity, gas, broadband
                     and water suppliers on my behalf to complete this Change of Tenancy and set up
                     / close the accounts in my name.
                   </span>
