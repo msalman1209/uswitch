@@ -10,13 +10,13 @@ import { getAuthToken } from '@/lib/auth';
 
 // Change of Tenancy (COT): when a customer takes over (or leaves) business
 // premises in the UK, they must notify the electricity, gas and broadband
-// suppliers, who ask for meter readings, photo ID, the lease agreement and
-// sometimes landlord verification. NexGen does this on the customer's
+// suppliers, who ask for meter readings, photo ID and the lease agreement.
+// NexGen does this on the customer's
 // behalf — this page collects everything in one form, documents included,
 // and the lead lands in admin under "Change of Tenancy".
 
 type MoveType = 'move-in' | 'move-out';
-type DocKind = 'id' | 'lease' | 'landlord-verification' | 'meter-photo-electricity' | 'meter-photo-gas';
+type DocKind = 'id' | 'lease' | 'meter-photo-electricity' | 'meter-photo-gas';
 
 interface CotDocument {
   kind: DocKind;
@@ -29,7 +29,6 @@ interface CotDocument {
 const DOC_FIELDS: Array<{ kind: DocKind; label: string; hint: string; required?: boolean }> = [
   { kind: 'id', label: 'Photo ID', hint: 'Passport or driving licence of the account holder', required: true },
   { kind: 'lease', label: 'Lease agreement', hint: 'Signed tenancy / lease agreement for the premises', required: true },
-  { kind: 'landlord-verification', label: 'Landlord verification (if you have it)', hint: 'Letter or email from the landlord / agent confirming the tenancy' },
   { kind: 'meter-photo-electricity', label: 'Electricity meter photo', hint: 'Clear photo showing the meter reading' },
   { kind: 'meter-photo-gas', label: 'Gas meter photo', hint: 'Clear photo showing the meter reading' },
 ];
@@ -199,8 +198,8 @@ export default function ChangeOfTenancyPage() {
             </h1>
             <p className="hero-subtitle">
               When you take over or leave business premises, the electricity, gas and broadband
-              companies must be told — and they ask for meter readings, photo ID, your lease
-              agreement and sometimes landlord verification. Send it all to us in one form and
+              companies must be told — and they ask for meter readings, photo ID and your lease
+              agreement. Send it all to us in one form and
               our team will deal with the suppliers on your behalf and get the account set up
               in your name.
             </p>
