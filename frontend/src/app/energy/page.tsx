@@ -24,6 +24,19 @@ function EnergyLanding() {
   const initialPostcode = searchParams.get('postcode') || '';
   const initialFuel = (searchParams.get('fuel') as any) || 'both';
   const initialType = (searchParams.get('type') as any) || 'residential';
+  // Navbar dropdown topic: relevant hero content for the selected option
+  const topic = searchParams.get('topic') || 'gas-electricity';
+  const heroContent = topic === 'green-energy'
+    ? {
+        badge: '100% Renewable Energy Tariffs',
+        title: <>Go Green. <span>Save on Energy Too.</span></>,
+        subtitle: 'Compare 100% renewable electricity and green gas tariffs from top UK suppliers — lower your carbon footprint without paying over the odds, in under 3 minutes.',
+      }
+    : {
+        badge: 'Ofgem Confidence Code Accredited',
+        title: <>Compare Gas & Electricity. <span>Lower Your Bills.</span></>,
+        subtitle: 'Compare cheap fixed tariffs and 100% green energy options from top UK suppliers in under 3 minutes.',
+      };
 
   const [customerType, setCustomerType] = useState<'residential' | 'business'>(initialType);
   const [fuelType, setFuelType] = useState<'both' | 'electricity' | 'gas'>(initialFuel);
@@ -53,13 +66,13 @@ function EnergyLanding() {
           <div className="hero-grid">
             <div>
               <div className="hero-badge">
-                <ShieldCheck size={16} /> Ofgem Confidence Code Accredited
+                {topic === 'green-energy' ? <Leaf size={16} /> : <ShieldCheck size={16} />} {heroContent.badge}
               </div>
               <h1 className="hero-title">
-                Compare Gas & Electricity. <span>Lower Your Bills.</span>
+                {heroContent.title}
               </h1>
               <p className="hero-subtitle">
-                Compare cheap fixed tariffs and 100% green energy options from top UK suppliers in under 3 minutes.
+                {heroContent.subtitle}
               </p>
 
             </div>
