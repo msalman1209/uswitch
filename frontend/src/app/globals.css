@@ -294,7 +294,8 @@ p {
   top: 100%;
   left: 50%;
   transform: translateX(-50%) translateY(8px);
-  width: 640px;
+  width: fit-content;
+  min-width: 320px;
   max-width: calc(100vw - 32px);
   background: #ffffff;
   border: 1px solid var(--border-color);
@@ -302,8 +303,9 @@ p {
   box-shadow: var(--shadow-mega);
   padding: 28px;
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 32px;
+  gap: 20px 32px;
   opacity: 0;
   visibility: hidden;
   transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.2s;
@@ -384,6 +386,22 @@ p {
 .mega-link-desc {
   font-size: 0.75rem;
   color: var(--text-muted);
+}
+
+.mega-quote-btn {
+  flex: 1 1 100%;
+  display: block;
+  text-align: center;
+  background: var(--brand-accent);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.92rem;
+  padding: 12px 18px;
+  border-radius: 10px;
+  transition: var(--transition);
+}
+.mega-quote-btn:hover {
+  background: var(--brand-accent-hover);
 }
 
 .mega-promo-box {
