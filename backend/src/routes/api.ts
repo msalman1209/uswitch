@@ -766,7 +766,7 @@ export async function saveGasQuoteLead(req: AuthRequest, res: Response) {
     inputData,
     results
   });
-  return res.json({ success: true, comparisonId: savedId, message: 'Thanks — we will email your gas quotes shortly.' });
+  return res.json({ success: true, comparisonId: savedId, message: 'Thanks — our team will contact you within 1–2 working days.' });
 }
 router.post('/comparisons/gas-quote/lead', optionalAuth, saveGasQuoteLead);
 
