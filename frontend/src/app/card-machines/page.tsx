@@ -2,9 +2,10 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { 
   CreditCard, CheckCircle2, Star, Shield, ArrowRight, 
-  Sparkles, Wifi, BatteryCharging, Clock, ChevronDown, Check, Building
+  Sparkles, Wifi, BatteryCharging, Clock, ChevronDown, Check, Building, RefreshCw
 } from 'lucide-react';
 
 import { API_BASE } from '@/lib/api';
@@ -169,6 +170,51 @@ const CARD_DEALS: CardDeal[] = [
 ];
 
 export default function CardMachinesPage() {
+  return (
+    <React.Suspense fallback={
+      <div className="flex-center" style={{ minHeight: '60vh', flexDirection: 'column', gap: '16px' }}>
+        <RefreshCw size={36} className="animate-spin" style={{ color: '#00b050' }} />
+        <p style={{ fontWeight: 600, color: '#0a192f' }}>Loading Card Machines...</p>
+      </div>
+    }>
+      <CardMachinesContent />
+    </React.Suspense>
+  );
+}
+
+function CardMachinesContent() {
+  const searchParams = useSearchParams();
+  // Navbar dropdown topic: relevant hero content for the selected option
+  const topic = searchParams.get('topic') || 'all';
+  const heroContent = topic === 'countertop'
+    ? {
+        badge: 'Countertop Card Terminals',
+        title: <>Countertop terminals. <span style={{ color: '#00b050' }}>Fast checkout, lower fees.</span></>,
+        subtitle: <>Fixed till-point terminals for shops, cafes and salons — contactless, Apple & Google Pay built in, with rates from <strong style={{ color: '#ffffff' }}>1.2%</strong> and next-day settlement.</>,
+      }
+    : topic === 'portable'
+    ? {
+        badge: 'Portable & Mobile Card Readers',
+        title: <>Take payments anywhere. <span style={{ color: '#00b050' }}>Wi-Fi & 4G readers.</span></>,
+        subtitle: <>Portable readers for tableside, doorstep and on-the-go payments — no wires, no fixed till, with rates from <strong style={{ color: '#ffffff' }}>1.2%</strong> and next-day settlement.</>,
+      }
+    : topic === 'next-day-payouts'
+    ? {
+        badge: 'Next-Day Payouts',
+        title: <>Get paid tomorrow. <span style={{ color: '#00b050' }}>Every single day.</span></>,
+        subtitle: <>Compare card machines with <strong style={{ color: '#ffffff' }}>next-day settlement</strong> — including weekends with selected providers — so your takings hit your account fast, with no hidden merchant fees.</>,
+      }
+    : topic === 'virtual-pos'
+    ? {
+        badge: 'Virtual POS & Payment Links',
+        title: <>Phone & online payments. <span style={{ color: '#00b050' }}>No terminal needed.</span></>,
+        subtitle: <>Take secure card payments over the phone, by payment link or through your website with a virtual terminal — ideal for bookings, deposits and e-commerce.</>,
+      }
+    : {
+        badge: 'UK Merchant Services & POS Comparison',
+        title: <>Cut your card machine fees. <span style={{ color: '#00b050' }}>Boost your margins.</span></>,
+        subtitle: <>Compare the UK&apos;s top card machines from Teya, Dojo, Paynt, Shift4 and Zeller. Rates from <strong style={{ color: '#ffffff' }}>1.2%</strong> blended, with <strong style={{ color: '#ffffff' }}>next-day settlement</strong> and no hidden merchant fees.</>,
+      };
   const [filterType, setFilterType] = useState<string>('All');
   const [quoteModalOpen, setQuoteModalOpen] = useState(false);
   const [selectedDealForQuote, setSelectedDealForQuote] = useState<CardDeal | null>(null);
@@ -320,15 +366,15 @@ export default function CardMachinesPage() {
                 marginBottom: '20px',
                 border: '1px solid rgba(255, 255, 255, 0.15)'
               }}>
-                <CreditCard size={15} /> UK Merchant Services & POS Comparison
+                <CreditCard size={15} /> {heroContent.badge}
               </div>
 
               <h1 style={{ fontSize: 'clamp(2rem, 4vw, 3rem)', fontWeight: 800, lineHeight: 1.15, marginBottom: '16px', color: '#ffffff' }}>
-                Cut your card machine fees. <span style={{ color: '#00b050' }}>Boost your margins.</span>
+                {heroContent.title}
               </h1>
 
               <p style={{ fontSize: '1.05rem', color: '#cbd5e1', lineHeight: 1.6, marginBottom: '28px' }}>
-                Compare the UK&apos;s top card machines from Teya, Dojo, Paynt, Shift4 and Zeller. Rates from <strong style={{ color: '#ffffff' }}>1.2%</strong> blended, with <strong style={{ color: '#ffffff' }}>next-day settlement</strong> and no hidden merchant fees.
+                {heroContent.subtitle}
               </p>
 
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '20px', color: '#cbd5e1', fontSize: '0.875rem', fontWeight: 600 }}>
