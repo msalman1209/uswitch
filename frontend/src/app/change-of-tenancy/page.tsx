@@ -102,9 +102,6 @@ export default function ChangeOfTenancyPage() {
   const [gasReading, setGasReading] = useState('');
   const [elecSupplier, setElecSupplier] = useState('');
   const [gasSupplier, setGasSupplier] = useState('');
-  const [broadbandProvider, setBroadbandProvider] = useState('');
-  const [landlordName, setLandlordName] = useState('');
-  const [landlordContact, setLandlordContact] = useState('');
   const [notes, setNotes] = useState('');
   const [authorised, setAuthorised] = useState(false);
   const [documents, setDocuments] = useState<Partial<Record<DocKind, CotDocument>>>({});
@@ -166,9 +163,6 @@ export default function ChangeOfTenancyPage() {
           gasReading: gasReading.trim() || undefined,
           elecSupplier: elecSupplier.trim() || undefined,
           gasSupplier: gasSupplier.trim() || undefined,
-          broadbandProvider: broadbandProvider.trim() || undefined,
-          landlordName: landlordName.trim() || undefined,
-          landlordContact: landlordContact.trim() || undefined,
           notes: notes.trim() || undefined,
           authorised,
           documents: Object.values(documents).map((d) => ({
@@ -357,20 +351,6 @@ export default function ChangeOfTenancyPage() {
                       </div>
                     </>
                   )}
-                  {services.includes('broadband') && (
-                    <div>
-                      <label style={labelStyle}>Current broadband provider</label>
-                      <input className="form-control" value={broadbandProvider} onChange={(e) => setBroadbandProvider(e.target.value)} placeholder="If known" />
-                    </div>
-                  )}
-                  <div>
-                    <label style={labelStyle}>Landlord / agent name</label>
-                    <input className="form-control" value={landlordName} onChange={(e) => setLandlordName(e.target.value)} placeholder="If known" />
-                  </div>
-                  <div>
-                    <label style={labelStyle}>Landlord / agent phone or email</label>
-                    <input className="form-control" value={landlordContact} onChange={(e) => setLandlordContact(e.target.value)} placeholder="If known" />
-                  </div>
                 </div>
 
                 {/* Documents */}
