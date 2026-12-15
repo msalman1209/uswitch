@@ -202,6 +202,8 @@ function EnergyJourney() {
   const [gasLeadSubmitting, setGasLeadSubmitting] = useState(false);
   const [gasLeadDone, setGasLeadDone] = useState(false);
   const [gasLeadError, setGasLeadError] = useState('');
+  const [gasLeadPopupOpen, setGasLeadPopupOpen] = useState(false);
+  const gasLeadPopupShownRef = useRef<string | null>(null);
 
   // Switch modal steps: 1 Review deal, 2 Your details, 3 Sign & confirm.
   const [modalStep, setModalStep] = useState<1 | 2 | 3>(1);
@@ -678,6 +680,21 @@ function EnergyJourney() {
       )}
     </div>
   );
+
+  // Popup version of the gas-quote capture: when a search comes back with
+  // no gas packages (domestic-address meter), open the email popup once per
+  // search so the business customer is taken forward instead of lost. The
+  // inline card stays on the results page as a second chance if the popup
+  // is closed without submitting.
+  useEffect(() => {
+    const fuelStatus = comparisonResults?.results?.fuelStatus || comparisonResults?.fuelStatus;
+    const gasMissing = Boolean(fuelStatus?.gas?.searched && fuelStatus?.gas?.deals === 0);
+    const searchKey = comparisonResults?.comparisonId ? String(comparisonResults.comparisonId) : null;
+    if (gasMissing && searchKey && !gasLeadDone && gasLeadPopupShownRef.current !== searchKey) {
+      gasLeadPopupShownRef.current = searchKey;
+      setGasLeadPopupOpen(true);
+    }
+  }, [comparisonResults, gasLeadDone]);
 
   // Canvas Drawing Handlers
   const startDrawing = (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
@@ -2509,6 +2526,57 @@ function EnergyJourney() {
 
             </div>
 
+          </div>
+        )}
+
+        {/* Gas-quote email popup: shown when live gas packages cannot be
+            fetched for this meter (domestic-address case). */}
+        {gasLeadPopupOpen && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Gas quote request"
+            onClick={() => setGasLeadPopupOpen(false)}
+            style={{
+              position: 'fixed', inset: 0, zIndex: 1200,
+              background: 'rgba(0, 15, 35, 0.55)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              padding: '16px'
+            }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                background: '#ffffff', borderRadius: '16px', width: '100%', maxWidth: '520px',
+                maxHeight: '90vh', overflowY: 'auto', padding: '14px 14px 4px',
+                boxShadow: '0 24px 60px rgba(0,0,0,0.35)'
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <button
+                  type="button"
+                  aria-label="Close"
+                  onClick={() => setGasLeadPopupOpen(false)}
+                  style={{
+                    background: 'transparent', border: 'none', cursor: 'pointer',
+                    color: '#64748b', padding: '4px', display: 'inline-flex'
+                  }}
+                >
+                  <X size={20} />
+                </button>
+              </div>
+              {renderGasLeadCard()}
+              {gasLeadDone && (
+                <button
+                  type="button"
+                  onClick={() => setGasLeadPopupOpen(false)}
+                  className="btn-primary"
+                  style={{ padding: '11px 22px', fontSize: '0.92rem', marginBottom: '14px' }}
+                >
+                  Continue to deals
+                </button>
+              )}
+            </div>
           </div>
         )}
 
