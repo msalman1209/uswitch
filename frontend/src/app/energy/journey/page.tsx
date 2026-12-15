@@ -192,6 +192,16 @@ function EnergyJourney() {
   const [pricingMode, setPricingMode] = useState<'standard' | 'credit'>('standard');
   const [creditPricesApplied, setCreditPricesApplied] = useState(false);
   const [appliedCreditsafeId, setAppliedCreditsafeId] = useState('');
+  // Gas-quote lead capture: when live gas tariffs cannot be fetched for the
+  // meter (e.g. business search on the domestic benchmark meter), the
+  // results page asks for the customer's email instead of showing gas
+  // packages; the lead shows in admin under "Gas Quotes".
+  const [gasLeadName, setGasLeadName] = useState('');
+  const [gasLeadEmail, setGasLeadEmail] = useState('');
+  const [gasLeadPhone, setGasLeadPhone] = useState('');
+  const [gasLeadSubmitting, setGasLeadSubmitting] = useState(false);
+  const [gasLeadDone, setGasLeadDone] = useState(false);
+  const [gasLeadError, setGasLeadError] = useState('');
 
   // Switch modal steps: 1 Review deal, 2 Your details, 3 Sign & confirm.
   const [modalStep, setModalStep] = useState<1 | 2 | 3>(1);
@@ -481,6 +491,8 @@ function EnergyJourney() {
       }
     }
     setUsageEmailError('');
+    setGasLeadDone(false);
+    setGasLeadError('');
     setLoading(true);
     // The user clicks "Run Comparison" at the bottom of the long Step 5
     // form, so scroll now — the loading card renders at the top of the
@@ -547,6 +559,125 @@ function EnergyJourney() {
       setLoading(false);
     }
   };
+
+  // Gas-quote lead: save name + email (phone optional) with the search
+  // context so admin can send a manual gas quote.
+  const handleGasLeadSubmit = async () => {
+    const name = gasLeadName.trim();
+    const email = (gasLeadEmail.trim() || switchEmail.trim());
+    const phone = gasLeadPhone.trim();
+    if (!name) {
+      setGasLeadError('Please enter your name.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setGasLeadError('Please enter a valid email address.');
+      return;
+    }
+    if (phone && phone.replace(/\D/g, '').length < 7) {
+      setGasLeadError('Please enter a valid phone number, or leave it blank.');
+      return;
+    }
+    setGasLeadError('');
+    setGasLeadSubmitting(true);
+    try {
+      const response = await fetch(`${API_BASE}/comparisons/gas-quote/lead`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${(localStorage.getItem('nexgen_token') || localStorage.getItem('uswitch_token')) || ''}`
+        },
+        body: JSON.stringify({
+          contactName: name,
+          customerEmail: email,
+          contactPhone: phone || undefined,
+          postcode,
+          address: selectedAddress,
+          customerType,
+          isBusiness: customerType === 'business',
+          businessName: customerType === 'business' ? (businessName.trim() || undefined) : undefined,
+          fuelType,
+          gasUsage: comparisonResults?.volumeTier?.gas?.kwh ?? (usageType === 'exact' ? parseFloat(annualGasKwh) : undefined),
+          elecUsage: comparisonResults?.volumeTier?.electricity?.kwh ?? undefined,
+          currentSupplier: gasSupplier,
+          gasSupplier,
+          mprn: mprn.replace(/\D/g, '') || undefined,
+          notice: comparisonResults?.notice || undefined,
+          comparisonId: comparisonResults?.comparisonId
+        })
+      });
+      const data = await parseJsonResponse<any>(response);
+      if (!response.ok) {
+        throw new Error(data?.error || 'Could not save your details. Please try again.');
+      }
+      setGasLeadDone(true);
+    } catch (error: any) {
+      setGasLeadError(error?.message || 'Could not save your details. Please try again.');
+    } finally {
+      setGasLeadSubmitting(false);
+    }
+  };
+
+  // Card shown instead of gas packages when live gas tariffs cannot be
+  // fetched for this meter: take the customer's email for a manual quote.
+  const renderGasLeadCard = () => (
+    <div style={{ background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: '14px', padding: '16px 18px', marginBottom: '12px' }}>
+      <h3 style={{ margin: '0 0 4px', fontSize: '1.02rem', fontWeight: 800, color: '#92400e' }}>
+        Gas tariffs for this meter need a manual quote
+      </h3>
+      <p style={{ margin: '0 0 12px', fontSize: '0.86rem', color: '#78350f' }}>
+        We could not fetch live gas prices for this address online. Leave your details and our energy team will email you the best gas deals for your meter.
+      </p>
+      {gasLeadDone ? (
+        <div style={{ background: '#f0fdf4', border: '1px solid #86efac', borderRadius: '10px', padding: '12px 14px', fontSize: '0.9rem', color: '#15803d', fontWeight: 700 }}>
+          ✓ Thanks — we have your details. Our team will email your gas quotes shortly.
+        </div>
+      ) : (
+        <>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px', marginBottom: '10px' }}>
+            <input
+              type="text"
+              className="form-control"
+              value={gasLeadName}
+              onChange={(e) => setGasLeadName(e.target.value)}
+              placeholder="Your name"
+              autoComplete="name"
+            />
+            <input
+              type="email"
+              className="form-control"
+              value={gasLeadEmail}
+              onChange={(e) => setGasLeadEmail(e.target.value)}
+              placeholder="Email address"
+              autoComplete="email"
+            />
+            <input
+              type="tel"
+              className="form-control"
+              value={gasLeadPhone}
+              onChange={(e) => setGasLeadPhone(e.target.value)}
+              placeholder="Phone (optional)"
+              autoComplete="tel"
+            />
+          </div>
+          {gasLeadError && (
+            <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '10px', padding: '9px 12px', marginBottom: '10px', fontSize: '0.85rem', color: '#b91c1c', fontWeight: 600 }}>
+              {gasLeadError}
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={handleGasLeadSubmit}
+            disabled={gasLeadSubmitting}
+            className="btn-primary"
+            style={{ padding: '11px 22px', fontSize: '0.92rem', opacity: gasLeadSubmitting ? 0.7 : 1 }}
+          >
+            {gasLeadSubmitting ? 'Sending…' : 'Email me gas quotes'}
+          </button>
+        </>
+      )}
+    </div>
+  );
 
   // Canvas Drawing Handlers
   const startDrawing = (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
@@ -2005,9 +2136,13 @@ function EnergyJourney() {
                   </div>
                 )}
                 {comparisonResults.results.deals.length > 0 && comparisonResults.results.fuelStatus && (['electricity', 'gas'] as const).filter((f) => (fuelType === 'both' || fuelType === f) && comparisonResults.results.fuelStatus[f]?.searched && comparisonResults.results.fuelStatus[f]?.deals === 0).map((f) => (
-                  <div key={f} style={{ background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: '12px', padding: '10px 14px', marginBottom: '12px', fontSize: '0.85rem', color: '#92400e' }}>
-                    <strong style={{ textTransform: 'capitalize' }}>{f}</strong>: {comparisonResults.results.fuelStatus[f]?.error || 'no tariffs returned for this meter.'} Try your real {f === 'gas' ? 'MPRN' : 'MPAN'} on the Usage step for exact-meter quotes.
-                  </div>
+                  f === 'gas' ? (
+                    <div key={f}>{renderGasLeadCard()}</div>
+                  ) : (
+                    <div key={f} style={{ background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: '12px', padding: '10px 14px', marginBottom: '12px', fontSize: '0.85rem', color: '#92400e' }}>
+                      <strong style={{ textTransform: 'capitalize' }}>{f}</strong>: {comparisonResults.results.fuelStatus[f]?.error || 'no tariffs returned for this meter.'} Try your real MPAN on the Usage step for exact-meter quotes.
+                    </div>
+                  )
                 ))}
                 {/* Pricing choice (business only): standard vs credit-checked prices */}
                 {customerType === 'business' && (
@@ -2183,6 +2318,9 @@ function EnergyJourney() {
                     >
                       Fetch Live Jellyfish Tariffs <Sparkles size={16} />
                     </button>
+                    {(fuelType === 'gas' || fuelType === 'both') && comparisonResults.results.fuelStatus?.gas?.searched && comparisonResults.results.fuelStatus?.gas?.deals === 0 && (
+                      <div style={{ marginTop: '18px' }}>{renderGasLeadCard()}</div>
+                    )}
                   </div>
                 ) : comparisonResults.results.deals
                   .filter((deal: any) => {
