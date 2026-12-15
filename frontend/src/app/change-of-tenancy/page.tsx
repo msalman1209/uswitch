@@ -46,7 +46,8 @@ const SERVICES = [
 ] as const;
 
 // Compress photos in the browser so uploads stay small enough for the API:
-// max 1600px on the longest side, JPEG quality 0.82. PDFs pass through.
+// max 1200px on the longest side, JPEG quality 0.72 (a phone photo becomes
+// roughly 150-300KB). PDFs pass through.
 async function fileToDocument(kind: DocKind, file: File): Promise<CotDocument> {
   if (file.type === 'application/pdf') {
     if (file.size > 2 * 1024 * 1024) {
@@ -59,7 +60,7 @@ async function fileToDocument(kind: DocKind, file: File): Promise<CotDocument> {
     throw new Error(`"${file.name}" is not a photo or PDF. Please upload a JPG/PNG photo or a PDF.`);
   }
   const bitmap = await createImageBitmap(file);
-  const maxSide = 1600;
+  const maxSide = 1200;
   const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(bitmap.width * scale);
@@ -67,7 +68,7 @@ async function fileToDocument(kind: DocKind, file: File): Promise<CotDocument> {
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Could not process that photo. Please try another one.');
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+  const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
   const dataBase64 = dataUrl.split(',')[1] || '';
   const baseName = file.name.replace(/\.[^.]+$/, '') || kind;
   return {
@@ -143,6 +144,11 @@ export default function ChangeOfTenancyPage() {
     if (!documents.lease) return setError(moveType === 'move-out' ? 'Please attach your surrender lease agreement — suppliers require it.' : 'Please attach your lease agreement — suppliers require it.');
     if (!authorised) return setError('Please confirm you authorise NexGen to contact the suppliers on your behalf.');
 
+    const totalDocKb = Object.values(documents).reduce((sum, d) => sum + (d?.sizeKb || 0), 0);
+    if (totalDocKb > 3000) {
+      return setError('The documents together are too large. Please upload smaller photos or a smaller PDF.');
+    }
+
     setSubmitting(true);
     try {
       const token = getAuthToken();
@@ -177,6 +183,9 @@ export default function ChangeOfTenancyPage() {
           })),
         }),
       });
+      if (response.status === 413) {
+        throw new Error('The documents are too large to send. Please upload smaller photos or a smaller PDF and try again.');
+      }
       const data = await parseJsonResponse<any>(response);
       if (!response.ok) throw new Error(data?.error || 'Something went wrong. Please try again.');
       setReference(data?.comparisonId ?? null);
@@ -437,11 +446,15 @@ export default function ChangeOfTenancyPage() {
 
                 <button
                   type="submit"
-                  disabled={submitting}
+                  disabled={submitting || !authorised}
                   className="btn-primary"
-                  style={{ width: '100%', padding: '15px 22px', fontSize: '1rem', opacity: submitting ? 0.7 : 1 }}
+                  style={{
+                    width: '100%', padding: '15px 22px', fontSize: '1rem',
+                    opacity: submitting || !authorised ? 0.55 : 1,
+                    cursor: submitting || !authorised ? 'not-allowed' : 'pointer',
+                  }}
                 >
-                  {submitting ? 'Sending…' : 'Send my Change of Tenancy request'}
+                  {submitting ? 'Sending…' : authorised ? 'Send my Change of Tenancy request' : 'Tick the authorisation box above to send'}
                 </button>
                 <p style={{ display: 'flex', alignItems: 'center', gap: '6px', justifyContent: 'center', margin: '14px 0 0', fontSize: '0.82rem', color: '#64748b' }}>
                   <ShieldCheck size={14} color="#00b050" /> Your documents are only used to set up your supplier accounts.
