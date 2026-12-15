@@ -251,7 +251,7 @@ export class JellyfishService {
       ...(params.creditsafeId ? { creditsafeId: String(params.creditsafeId).trim() } : {})
     };
 
-    console.log(`[Jellyfish Medusa API] Sending POST /searches: ref=${ref}, fuel=${payload.energy}, usage=${payload.usage}, shortCode=${payload.shortCode}, credit=${params.creditsafeId ? 'yes' : 'no'}`);
+    console.log(`[Jellyfish Medusa API] Sending POST /searches: ref=${ref}, fuel=${payload.energy}, usage=${payload.usage}, mpxn=${payload.mpxn}, commission=${payload.commission}, shortCode=${payload.shortCode}, credit=${params.creditsafeId ? 'yes' : 'no'}`);
 
     const resJson = await this.request<any>('/searches', {
       method: 'POST',
