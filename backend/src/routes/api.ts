@@ -1135,6 +1135,81 @@ export async function createJellyfishSearch(req: AuthRequest, res: Response) {
     const wantsGas = fuelType === 'gas' || fuelType === 'both';
     const hasRelevantMpxn = Boolean((wantsElec && resolvedMpan) || (wantsGas && resolvedMprn));
 
+    // Medusa sometimes refuses to price a fuel at all:
+    //   LEGACY_PRICING_FAILED "Cannot quote this gas request because no
+    //   matching products are available for the supplied meter, usage,
+    //   startDate, commission, or eligibility filters."
+    // Electricity quoting fine rules out auth/startDate, so for gas the
+    // blocker is the meter, the usage, or the commission. Commission is
+    // the one we can change: the volume tiers (up to 3.0p/kWh) are a far
+    // bigger slice of a ~6p gas unit rate than of a ~25p electricity rate,
+    // so a tier that quotes on electricity can filter out every gas
+    // product. When a fuel returns no products, retry at lower commission
+    // steps before giving up. The commission actually used is threaded
+    // into the deal mapping so uplift/base-rate maths stay honest, and
+    // customers never see the raw Medusa error JSON.
+    const isNoProductsError = (msg: string) => /LEGACY_PRICING_FAILED|no matching products/i.test(msg || '');
+    const friendlyFuelError = (msg: string) => {
+      if (isNoProductsError(msg)) return 'No tariffs available for this meter right now.';
+      if (/Jellyfish API \[|^\s*\{/.test(msg || '')) return 'Live tariff search failed for this fuel.';
+      return msg;
+    };
+    const brokerFeeFor = (fuel: 'electricity' | 'gas', commissionUsed: number) => {
+      const annual = parseFloat((
+        (fuelType !== 'gas' ? (fuel === 'electricity' ? (elecUsage * commissionUsed) / 100 : elecUplift.annualBrokerFee) : 0) +
+        (fuelType !== 'electricity' ? (fuel === 'gas' ? (gasUsage * commissionUsed) / 100 : gasUplift.annualBrokerFee) : 0)
+      ).toFixed(2));
+      return { annual, monthly: parseFloat((annual / 12).toFixed(2)) };
+    };
+    const searchFuel = async (
+      fuel: 'electricity' | 'gas',
+      mpxn: string,
+      usage: number,
+      tierCommission: number
+    ): Promise<{ searchId: string | number | null; rawDeals: any[]; commissionUsed: number }> => {
+      const attempts = [tierCommission, ...[1.0, 0.5, 0].filter((c) => c < tierCommission)];
+      let lastSearchId: string | number | null = null;
+      let lastError: any = null;
+      for (let i = 0; i < attempts.length; i++) {
+        const commission = attempts[i];
+        const isLast = i === attempts.length - 1;
+        try {
+          const searchResp = await jellyfishService.createSearch({
+            postcode,
+            address,
+            fuelType: fuel,
+            currentSupplier,
+            paymentMethod,
+            propertySize,
+            ...(fuel === 'electricity' ? { annualElecKwh: usage } : { annualGasKwh: usage }),
+            mpxn,
+            commission,
+            creditsafeId: cleanCreditsafeId
+          });
+          const fuelSearchId = searchResp.id || searchResp.searchId || searchResp._id || null;
+          if (!fuelSearchId) continue;
+          lastSearchId = fuelSearchId;
+          const rawDeals = await jellyfishService.getSearchResults(fuelSearchId);
+          if (Array.isArray(rawDeals) && rawDeals.length > 0) {
+            if (commission !== tierCommission) {
+              console.warn(`[Jellyfish] ${fuel}: no products at ${tierCommission}p/kWh commission; quoted at ${commission}p/kWh instead.`);
+            }
+            return { searchId: fuelSearchId, rawDeals, commissionUsed: commission };
+          }
+          lastError = null;
+          console.warn(`[Jellyfish] ${fuel}: 0 products at ${commission}p/kWh commission${isLast ? '' : ', retrying at lower commission'}.`);
+        } catch (err: any) {
+          // Only the no-matching-products refusal is worth retrying at a
+          // lower commission; auth/network failures would fail every time.
+          if (!isNoProductsError(err?.message || '')) throw err;
+          lastError = err;
+          console.warn(`[Jellyfish] ${fuel}: no matching products at ${commission}p/kWh commission${isLast ? '' : ', retrying at lower commission'}.`);
+        }
+      }
+      if (lastError) throw lastError;
+      return { searchId: lastSearchId, rawDeals: [], commissionUsed: tierCommission };
+    };
+
     if (process.env.JELLYFISH_BASE_URL && hasRelevantMpxn) {
       const tasks: Array<Promise<void>> = [];
 
@@ -1142,46 +1217,34 @@ export async function createJellyfishSearch(req: AuthRequest, res: Response) {
         fuelStatus.electricity.searched = true;
         tasks.push((async () => {
           try {
-            const searchResp = await jellyfishService.createSearch({
-              postcode,
-              address,
-              fuelType: 'electricity',
-              currentSupplier,
-              paymentMethod,
-              propertySize,
-              annualElecKwh: elecUsage,
-              mpxn: resolvedMpan,
-              commission: elecUplift.ratePence,
-              creditsafeId: cleanCreditsafeId
-            });
-            const elecSearchId = searchResp.id || searchResp.searchId || searchResp._id || null;
+            const { searchId: elecSearchId, rawDeals, commissionUsed } = await searchFuel('electricity', resolvedMpan, elecUsage, elecUplift.ratePence);
             if (elecSearchId) {
               searchIds.electricity = elecSearchId;
               searchId = searchId || elecSearchId;
-              const rawDeals = await jellyfishService.getSearchResults(elecSearchId);
-              fuelStatus.electricity.deals = Array.isArray(rawDeals) ? rawDeals.length : 0;
-              if (Array.isArray(rawDeals) && rawDeals.length > 0) {
-                isLiveJellyfish = true;
-                for (const item of rawDeals) {
-                  deals.push(mapJellyfishProductToDeal({
-                    item,
-                    fuel: 'electricity',
-                    searchReference: elecSearchId,
-                    mpxn: resolvedMpan,
-                    baselineAnnual: currentElecAnnual || currentAnnualCost,
-                    isCommercial,
-                    upliftPence: elecUplift.ratePence,
-                    totalBrokerFeeAnnual,
-                    totalBrokerFeeMonthly,
-                    volumeTierSummary
-                  }));
-                }
+            }
+            fuelStatus.electricity.deals = rawDeals.length;
+            if (rawDeals.length > 0) {
+              isLiveJellyfish = true;
+              const fee = brokerFeeFor('electricity', commissionUsed);
+              for (const item of rawDeals) {
+                deals.push(mapJellyfishProductToDeal({
+                  item,
+                  fuel: 'electricity',
+                  searchReference: elecSearchId as string | number,
+                  mpxn: resolvedMpan,
+                  baselineAnnual: currentElecAnnual || currentAnnualCost,
+                  isCommercial,
+                  upliftPence: commissionUsed,
+                  totalBrokerFeeAnnual: fee.annual,
+                  totalBrokerFeeMonthly: fee.monthly,
+                  volumeTierSummary
+                }));
               }
             }
           } catch (err: any) {
-            apiErrorNotice = err.message || 'Jellyfish electricity search failed';
+            console.warn('Jellyfish electricity search notice:', err.message || err);
+            apiErrorNotice = friendlyFuelError(err.message || 'Jellyfish electricity search failed');
             fuelStatus.electricity.error = apiErrorNotice;
-            console.warn('Jellyfish electricity search notice:', apiErrorNotice);
           }
         })());
       }
@@ -1190,46 +1253,34 @@ export async function createJellyfishSearch(req: AuthRequest, res: Response) {
         fuelStatus.gas.searched = true;
         tasks.push((async () => {
           try {
-            const searchResp = await jellyfishService.createSearch({
-              postcode,
-              address,
-              fuelType: 'gas',
-              currentSupplier,
-              paymentMethod,
-              propertySize,
-              annualGasKwh: gasUsage,
-              mpxn: resolvedMprn,
-              commission: gasUplift.ratePence,
-              creditsafeId: cleanCreditsafeId
-            });
-            const gasSearchId = searchResp.id || searchResp.searchId || searchResp._id || null;
+            const { searchId: gasSearchId, rawDeals, commissionUsed } = await searchFuel('gas', resolvedMprn, gasUsage, gasUplift.ratePence);
             if (gasSearchId) {
               searchIds.gas = gasSearchId;
               searchId = searchId || gasSearchId;
-              const rawDeals = await jellyfishService.getSearchResults(gasSearchId);
-              fuelStatus.gas.deals = Array.isArray(rawDeals) ? rawDeals.length : 0;
-              if (Array.isArray(rawDeals) && rawDeals.length > 0) {
-                isLiveJellyfish = true;
-                for (const item of rawDeals) {
-                  deals.push(mapJellyfishProductToDeal({
-                    item,
-                    fuel: 'gas',
-                    searchReference: gasSearchId,
-                    mpxn: resolvedMprn,
-                    baselineAnnual: currentGasAnnual || currentAnnualCost,
-                    isCommercial,
-                    upliftPence: gasUplift.ratePence,
-                    totalBrokerFeeAnnual,
-                    totalBrokerFeeMonthly,
-                    volumeTierSummary
-                  }));
-                }
+            }
+            fuelStatus.gas.deals = rawDeals.length;
+            if (rawDeals.length > 0) {
+              isLiveJellyfish = true;
+              const fee = brokerFeeFor('gas', commissionUsed);
+              for (const item of rawDeals) {
+                deals.push(mapJellyfishProductToDeal({
+                  item,
+                  fuel: 'gas',
+                  searchReference: gasSearchId as string | number,
+                  mpxn: resolvedMprn,
+                  baselineAnnual: currentGasAnnual || currentAnnualCost,
+                  isCommercial,
+                  upliftPence: commissionUsed,
+                  totalBrokerFeeAnnual: fee.annual,
+                  totalBrokerFeeMonthly: fee.monthly,
+                  volumeTierSummary
+                }));
               }
             }
           } catch (err: any) {
-            apiErrorNotice = err.message || 'Jellyfish gas search failed';
+            console.warn('Jellyfish gas search notice:', err.message || err);
+            apiErrorNotice = friendlyFuelError(err.message || 'Jellyfish gas search failed');
             fuelStatus.gas.error = apiErrorNotice;
-            console.warn('Jellyfish gas search notice:', apiErrorNotice);
           }
         })());
       }
