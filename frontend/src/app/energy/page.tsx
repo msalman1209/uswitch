@@ -23,20 +23,20 @@ function EnergyLanding() {
   const searchParams = useSearchParams();
   const initialPostcode = searchParams.get('postcode') || '';
   const initialFuel = (searchParams.get('fuel') as any) || 'both';
-  const initialType = (searchParams.get('type') as any) || 'residential';
+  const initialType = (searchParams.get('type') as any) || 'business';
   // Navbar dropdown topic: relevant hero content for the selected option
   const topic = searchParams.get('topic') || 'gas-electricity';
   const heroContent = topic === 'green-energy'
     ? {
-        badge: '100% Renewable Energy Tariffs',
-        title: <>Go Green. <span>Save on Energy Too.</span></>,
-        subtitle: 'Compare 100% renewable electricity and green gas tariffs from top UK suppliers — lower your carbon footprint without paying over the odds, in under 3 minutes.',
-      }
+      badge: '100% Renewable Energy Tariffs',
+      title: <>Go Green. <span>Save on Energy Too.</span></>,
+      subtitle: 'Compare 100% renewable electricity and green gas tariffs from top UK suppliers — lower your carbon footprint without paying over the odds, in under 3 minutes.',
+    }
     : {
-        badge: 'Ofgem Confidence Code Accredited',
-        title: <>Compare Gas & Electricity. <span>Lower Your Bills.</span></>,
-        subtitle: 'Compare cheap fixed tariffs and 100% green energy options from top UK suppliers in under 3 minutes.',
-      };
+      badge: 'Ofgem Confidence Code Accredited',
+      title: <>Compare Gas & Electricity. <span>Lower Your Bills.</span></>,
+      subtitle: 'Compare cheap fixed tariffs and 100% green energy options from top UK suppliers in under 3 minutes.',
+    };
 
   const [customerType, setCustomerType] = useState<'residential' | 'business'>(initialType);
   const [fuelType, setFuelType] = useState<'both' | 'electricity' | 'gas'>(initialFuel);
@@ -85,19 +85,6 @@ function EnergyLanding() {
               <div style={{ display: 'flex', gap: '8px', marginBottom: '14px' }}>
                 <button
                   type="button"
-                  onClick={() => setCustomerType('residential')}
-                  style={{
-                    flex: 1, padding: '8px 12px', borderRadius: '10px', fontSize: '0.85rem', fontWeight: 700,
-                    background: customerType === 'residential' ? '#0a192f' : '#f1f5f9',
-                    color: customerType === 'residential' ? '#ffffff' : '#64748b',
-                    border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px',
-                    transition: 'all 0.2s ease'
-                  }}
-                >
-                  <Home size={15} /> Home
-                </button>
-                <button
-                  type="button"
                   onClick={() => setCustomerType('business')}
                   style={{
                     flex: 1, padding: '8px 12px', borderRadius: '10px', fontSize: '0.85rem', fontWeight: 700,
@@ -107,12 +94,25 @@ function EnergyLanding() {
                     transition: 'all 0.2s ease'
                   }}
                 >
-                  <Building size={15} /> Business
+                  <Building size={15} /> Business Energy
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCustomerType('residential')}
+                  style={{
+                    flex: 1, padding: '8px 12px', borderRadius: '10px', fontSize: '0.85rem', fontWeight: 700,
+                    background: customerType === 'residential' ? '#0a192f' : '#f1f5f9',
+                    color: customerType === 'residential' ? '#ffffff' : '#64748b',
+                    border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px',
+                    transition: 'all 0.2s ease'
+                  }}
+                >
+                  <Home size={15} /> Home Energy
                 </button>
               </div>
 
               {/* Fuel Selector */}
-              <div style={{ display: 'flex', gap: '8px', marginBottom: '20px', background: 'var(--bg-subtle)', padding: '4px', borderRadius: 'var(--radius-full)' }}>
+              {/* <div style={{ display: 'flex', gap: '8px', marginBottom: '20px', background: 'var(--bg-subtle)', padding: '4px', borderRadius: 'var(--radius-full)' }}>
                 <button
                   type="button"
                   onClick={() => setFuelType('both')}
@@ -158,7 +158,7 @@ function EnergyLanding() {
                 >
                   Gas Only
                 </button>
-              </div>
+              </div> */}
 
               <form onSubmit={handleSubmit} className="postcode-form">
                 <PostcodeLocationPicker
