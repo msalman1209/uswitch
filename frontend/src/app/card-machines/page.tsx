@@ -3,8 +3,8 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { 
-  CreditCard, CheckCircle2, Star, Shield, ArrowRight, 
+import {
+  CreditCard, CheckCircle2, Star, Shield, ArrowRight,
   Sparkles, Wifi, BatteryCharging, Clock, ChevronDown, Check, Building, RefreshCw
 } from 'lucide-react';
 
@@ -49,7 +49,7 @@ const CARD_DEALS: CardDeal[] = [
     badge: 'Most Popular',
     popular: true,
     rate: '1.2% blended',
-    monthlyFee: '£0/mo',
+    monthlyFee: '£20/mo',
     ratePct: 1.2,
     ratePerTxnPence: 5,
     monthlyFeeGbp: 0,
@@ -72,9 +72,9 @@ const CARD_DEALS: CardDeal[] = [
     provider: 'Teya',
     type: 'Portable',
     typeLabel: 'Portable & Mobile',
-    badge: 'No Monthly Fee',
-    rate: 'From 1.59%',
-    monthlyFee: '£0/mo',
+    badge: 'Most Popular',
+    rate: 'From 1% FLAT',
+    monthlyFee: '£15/mo + VAT',
     ratePct: 1.59,
     ratePerTxnPence: 0,
     monthlyFeeGbp: 0,
@@ -101,7 +101,7 @@ const CARD_DEALS: CardDeal[] = [
     typeLabel: 'Portable & Mobile',
     badge: 'Credit 0.8% · Debit 0.6%',
     rate: '0.8% credit · 0.6% debit',
-    monthlyFee: 'On application',
+    monthlyFee: '£25/mo',
     ratePct: 0.7,
     ratePerTxnPence: 0,
     monthlyFeeGbp: null,
@@ -150,7 +150,7 @@ const CARD_DEALS: CardDeal[] = [
     type: 'Countertop',
     typeLabel: 'Countertop & Portable',
     badge: 'Same-Day Settlement',
-    rate: '1.3% flat',
+    rate: '0.55% flat With No Rental Charges',
     monthlyFee: '£0/mo',
     ratePct: 1.3,
     ratePerTxnPence: 0,
@@ -320,13 +320,13 @@ function CardMachinesContent() {
 
   return (
     <div style={{ background: '#f8fafc', minHeight: '100vh', paddingBottom: '80px' }}>
-      
+
       {/* Calculator (blue hero removed at Muhammad's request) */}
       <section style={{ padding: '28px 0 4px' }}>
         <div className="container" style={{ maxWidth: '1240px' }}>
-            {/* Cost Calculator — in the hero so the comparison starts on the main page.
+          {/* Cost Calculator — in the hero so the comparison starts on the main page.
                 Hidden when arriving from the homepage tab with details already added. */}
-            {!calcCollapsed && (
+          {!calcCollapsed && (
             <div className="hero-calc-card">
               <h2 style={{ fontSize: '1.15rem', fontWeight: 800, color: '#0f172a', marginBottom: '6px' }}>
                 Work out your cheapest machine
@@ -399,7 +399,7 @@ function CardMachinesContent() {
                 Estimates use the headline rates shown. Paynt estimate uses 0.7% (midpoint of 0.8% credit / 0.6% debit). Teya adds £29.99 in months under £2,500 turnover; Shift4 has a £25 monthly processing minimum. Your actual rate may vary.
               </p>
             </div>
-            )}
+          )}
         </div>
       </section>
 
@@ -765,12 +765,12 @@ function CardMachinesContent() {
                         }}
                       >
                         {BUSINESS_TYPE_GROUPS.map((group) => (
-                        <optgroup key={group.label} label={group.label}>
-                          {group.types.map((type) => (
-                            <option key={type} value={type}>{type}</option>
-                          ))}
-                        </optgroup>
-                    ))}
+                          <optgroup key={group.label} label={group.label}>
+                            {group.types.map((type) => (
+                              <option key={type} value={type}>{type}</option>
+                            ))}
+                          </optgroup>
+                        ))}
                       </select>
                     </div>
 
