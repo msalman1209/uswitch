@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 
 import { API_BASE } from '@/lib/api';
+import { BUSINESS_TYPES, BUSINESS_TYPE_GROUPS } from '@/lib/businessTypes';
 
 interface CardDeal {
   id: string;
@@ -250,8 +251,7 @@ function CardMachinesContent() {
     const a = Number(params.get('avgTxn'));
     if (Number.isFinite(a) && a > 0) { setAvgTxn(a); prefilled = true; }
     const b = params.get('businessType');
-    const businessTypes = ['Retail Shop', 'Restaurant / Cafe / Pub', 'Hair & Beauty Salon', 'Trades & Services', 'Taxi & Transport', 'Online & E-commerce'];
-    if (b && businessTypes.includes(b)) { setCalcBusinessType(b); prefilled = true; }
+    if (b && BUSINESS_TYPES.includes(b)) { setCalcBusinessType(b); prefilled = true; }
     if (prefilled) setCalcCollapsed(true);
   }, []);
 
@@ -445,12 +445,13 @@ function CardMachinesContent() {
                     onChange={(e) => setCalcBusinessType(e.target.value)}
                     style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }}
                   >
-                    <option>Retail Shop</option>
-                    <option>Restaurant / Cafe / Pub</option>
-                    <option>Hair & Beauty Salon</option>
-                    <option>Trades & Services</option>
-                    <option>Taxi & Transport</option>
-                    <option>Online & E-commerce</option>
+                    {BUSINESS_TYPE_GROUPS.map((group) => (
+                      <optgroup key={group.label} label={group.label}>
+                        {group.types.map((type) => (
+                          <option key={type} value={type}>{type}</option>
+                        ))}
+                      </optgroup>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -821,12 +822,13 @@ function CardMachinesContent() {
                           fontSize: '0.85rem'
                         }}
                       >
-                        <option>Retail Shop</option>
-                        <option>Restaurant / Cafe / Pub</option>
-                        <option>Hair & Beauty Salon</option>
-                        <option>Trades & Services</option>
-                        <option>Taxi & Transport</option>
-                        <option>Online & E-commerce</option>
+                        {BUSINESS_TYPE_GROUPS.map((group) => (
+                        <optgroup key={group.label} label={group.label}>
+                          {group.types.map((type) => (
+                            <option key={type} value={type}>{type}</option>
+                          ))}
+                        </optgroup>
+                    ))}
                       </select>
                     </div>
 
