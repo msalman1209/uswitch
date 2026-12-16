@@ -15,6 +15,8 @@ import {
   ShieldCheck,
   KeyRound,
   LogIn,
+  LogOut,
+  Lock,
   ChevronDown,
   ChevronUp,
   CheckCircle2,
@@ -26,7 +28,7 @@ import {
 } from 'lucide-react';
 
 import { API_BASE, parseJsonResponse } from '@/lib/api';
-import { getAuthToken, getStoredUser } from '@/lib/auth';
+import { clearAuthSession, getAuthToken, getStoredUser, setAuthSession } from '@/lib/auth';
 
 interface SavedDealSummary {
   id: number | string;
@@ -147,7 +149,12 @@ export default function AdminLeadsPage() {
   const [leads, setLeads] = useState<AdminLead[]>([]);
   const [source, setSource] = useState<string>('');
   const [loading, setLoading] = useState(true);
-  const [authRequired, setAuthRequired] = useState(false);
+  const [authRequired, setAuthRequired] = useState(true);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [loginMethod, setLoginMethod] = useState<'email' | 'key'>('email');
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [loggingIn, setLoggingIn] = useState(false);
   const [adminKeyConfigured, setAdminKeyConfigured] = useState(false);
   const [adminKeyInput, setAdminKeyInput] = useState('');
   const [authError, setAuthError] = useState('');
@@ -196,8 +203,10 @@ export default function AdminLeadsPage() {
       setSource(data?.source || 'database');
     } catch (err: any) {
       setFetchError(err?.message || 'Unable to connect to admin API.');
+      setAuthRequired(true);
     } finally {
       setLoading(false);
+      setAuthChecked(true);
     }
   }, []);
 
@@ -232,6 +241,59 @@ export default function AdminLeadsPage() {
     }
   };
 
+  const handleAdminEmailLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!loginEmail.trim() || !loginPassword) {
+      setAuthError('Please enter your admin email and password.');
+      return;
+    }
+    setAuthError('');
+    setLoggingIn(true);
+    try {
+      const loginRes = await fetch(`${API_BASE}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: loginEmail.trim(), password: loginPassword }),
+      });
+      const loginData = await parseJsonResponse<any>(loginRes);
+      if (!loginRes.ok || !loginData?.token) {
+        setAuthError(loginData?.error || 'Invalid email or password.');
+        return;
+      }
+      // Signed in as a normal account is not enough: the account email must
+      // be an admin email on the backend, verified before opening the panel.
+      const verifyRes = await fetch(`${API_BASE}/admin/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${loginData.token}` },
+        body: JSON.stringify({}),
+      });
+      const verifyData = await parseJsonResponse<any>(verifyRes);
+      if (!verifyRes.ok || !verifyData?.authorized) {
+        clearAuthSession();
+        setAuthError('This account is not an admin account, so the admin panel cannot open with it.');
+        return;
+      }
+      setAuthSession(loginData.token, loginData.user);
+      setSignedInEmail(loginEmail.trim());
+      setLoginPassword('');
+      await fetchLeads();
+    } catch (err: any) {
+      setAuthError(err?.message || 'Login failed. Please try again.');
+    } finally {
+      setLoggingIn(false);
+    }
+  };
+
+  const handleAdminLogout = () => {
+    if (typeof window !== 'undefined') sessionStorage.removeItem(ADMIN_KEY_STORAGE);
+    clearAuthSession();
+    setSignedInEmail(null);
+    setLeads([]);
+    setAdminKeyInput('');
+    setAuthError('');
+    setAuthRequired(true);
+  };
+
   const handleVerifyAdminKey = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = adminKeyInput.trim();
@@ -240,6 +302,7 @@ export default function AdminLeadsPage() {
       return;
     }
     setAuthError('');
+    setLoggingIn(true);
     try {
       const res = await fetch(`${API_BASE}/admin/verify`, {
         method: 'POST',
@@ -257,6 +320,8 @@ export default function AdminLeadsPage() {
       await fetchLeads(trimmed);
     } catch (err: any) {
       setAuthError(err?.message || 'Verification failed.');
+    } finally {
+      setLoggingIn(false);
     }
   };
 
@@ -307,6 +372,99 @@ export default function AdminLeadsPage() {
     return { total, home, business, broadband, cardMachine, gasQuote, changeOfTenancy, withEmail };
   }, [leads]);
 
+  // Admin route gate: nothing of the panel renders until an admin login is
+  // verified by the backend (admin email account or Admin Key).
+  if (!authChecked) {
+    return (
+      <div style={{ minHeight: '100vh', background: 'linear-gradient(135deg, #001f44 0%, #0a346e 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
+        <p style={{ color: '#e2e8f0', fontWeight: 700, fontSize: '1rem' }}>Checking admin access…</p>
+      </div>
+    );
+  }
+
+  if (authRequired) {
+    const tabStyle = (active: boolean): React.CSSProperties => ({
+      flex: 1, padding: '10px 12px', borderRadius: '10px', cursor: 'pointer',
+      border: active ? '2px solid #00b050' : '1px solid #cbd5e1',
+      background: active ? '#f0fdf4' : '#ffffff',
+      color: active ? '#166534' : '#334155', fontWeight: 800, fontSize: '0.88rem',
+    });
+    const inputStyle: React.CSSProperties = {
+      width: '100%', padding: '12px 14px', borderRadius: '10px',
+      border: '1px solid #cbd5e1', fontSize: '0.95rem', boxSizing: 'border-box',
+    };
+    return (
+      <div style={{ minHeight: '100vh', background: 'linear-gradient(135deg, #001f44 0%, #0a346e 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
+        <div style={{ width: '100%', maxWidth: '440px', background: '#ffffff', borderRadius: '18px', padding: '34px 30px', boxShadow: '0 20px 50px rgba(0,0,0,0.35)' }}>
+          <div style={{ textAlign: 'center', marginBottom: '22px' }}>
+            <div style={{ width: '54px', height: '54px', borderRadius: '16px', background: '#ecfdf5', color: '#00b050', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', marginBottom: '12px' }}>
+              <Lock size={26} />
+            </div>
+            <h1 style={{ margin: 0, fontSize: '1.45rem', fontWeight: 800, color: '#0f172a' }}>Admin Login</h1>
+            <p style={{ margin: '6px 0 0', fontSize: '0.88rem', color: '#64748b' }}>
+              NexGen Power Solutions — sign in to open the admin panel.
+            </p>
+          </div>
+
+          <div style={{ display: 'flex', gap: '8px', marginBottom: '18px' }}>
+            <button type="button" style={tabStyle(loginMethod === 'email')} onClick={() => { setLoginMethod('email'); setAuthError(''); }}>
+              Email &amp; Password
+            </button>
+            <button type="button" style={tabStyle(loginMethod === 'key')} onClick={() => { setLoginMethod('key'); setAuthError(''); }}>
+              Admin Key
+            </button>
+          </div>
+
+          {loginMethod === 'email' ? (
+            <form onSubmit={handleAdminEmailLogin} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div>
+                <label htmlFor="admin-email" style={{ display: 'block', fontSize: '0.85rem', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>Admin Email</label>
+                <input id="admin-email" type="email" autoComplete="email" value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} placeholder="you@nexgenpower.uk" style={inputStyle} />
+              </div>
+              <div>
+                <label htmlFor="admin-password" style={{ display: 'block', fontSize: '0.85rem', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>Password</label>
+                <input id="admin-password" type="password" autoComplete="current-password" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} placeholder="Your password" style={inputStyle} />
+              </div>
+              <button type="submit" disabled={loggingIn} style={{ background: '#00b050', color: '#ffffff', border: 'none', borderRadius: '10px', padding: '13px 18px', fontWeight: 800, fontSize: '0.95rem', cursor: loggingIn ? 'not-allowed' : 'pointer', opacity: loggingIn ? 0.65 : 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
+                <LogIn size={18} /> {loggingIn ? 'Signing in…' : 'Sign In to Admin'}
+              </button>
+              <p style={{ margin: 0, fontSize: '0.78rem', color: '#94a3b8', textAlign: 'center' }}>
+                Only admin accounts can open this panel. A normal customer login will not work here.
+              </p>
+            </form>
+          ) : (
+            <form onSubmit={handleVerifyAdminKey} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div>
+                <label htmlFor="admin-key-input" style={{ display: 'block', fontSize: '0.85rem', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>Admin Key</label>
+                <input id="admin-key-input" type="password" autoComplete="off" value={adminKeyInput} onChange={(e) => setAdminKeyInput(e.target.value)} placeholder="Enter ADMIN_KEY" style={inputStyle} />
+              </div>
+              <button type="submit" disabled={loggingIn} style={{ background: '#00b050', color: '#ffffff', border: 'none', borderRadius: '10px', padding: '13px 18px', fontWeight: 800, fontSize: '0.95rem', cursor: loggingIn ? 'not-allowed' : 'pointer', opacity: loggingIn ? 0.65 : 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
+                <KeyRound size={18} /> {loggingIn ? 'Checking…' : 'Unlock Admin'}
+              </button>
+              {!adminKeyConfigured && (
+                <p style={{ margin: 0, fontSize: '0.78rem', color: '#b45309', textAlign: 'center' }}>
+                  Admin Key is not configured on the backend yet — use Email &amp; Password, or set ADMIN_KEY in backend env.
+                </p>
+              )}
+            </form>
+          )}
+
+          {authError && (
+            <p style={{ margin: '14px 0 0', fontSize: '0.86rem', color: '#dc2626', fontWeight: 700, textAlign: 'center' }}>{authError}</p>
+          )}
+          {fetchError && (
+            <p style={{ margin: '14px 0 0', fontSize: '0.86rem', color: '#dc2626', fontWeight: 700, textAlign: 'center' }}>{fetchError}</p>
+          )}
+
+          <p style={{ margin: '20px 0 0', textAlign: 'center' }}>
+            <Link href="/" style={{ fontSize: '0.85rem', color: '#64748b', fontWeight: 600, textDecoration: 'none' }}>← Back to website</Link>
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+
   return (
     <div style={{ minHeight: '100vh', background: '#f8fafc', paddingBottom: '64px' }}>
       {/* Top Banner */}
@@ -338,6 +496,17 @@ export default function AdminLeadsPage() {
               </span>
             )}
             <button
+              onClick={handleAdminLogout}
+              style={{
+                display: 'inline-flex', alignItems: 'center', gap: '8px',
+                background: 'rgba(255,255,255,0.1)', color: '#ffffff',
+                border: '1px solid rgba(255,255,255,0.35)', borderRadius: '10px',
+                padding: '10px 16px', fontWeight: 700, cursor: 'pointer', fontSize: '0.9rem',
+              }}
+            >
+              <LogOut size={16} /> Logout
+            </button>
+            <button
               onClick={() => fetchLeads()}
               disabled={loading}
               style={{
@@ -361,98 +530,7 @@ export default function AdminLeadsPage() {
       </div>
 
       <div style={{ maxWidth: '1240px', margin: '0 auto', padding: '28px 20px' }}>
-        {authRequired ? (
-          <div
-            style={{
-              maxWidth: '520px',
-              margin: '40px auto',
-              background: '#ffffff',
-              borderRadius: '18px',
-              border: '1px solid #e2e8f0',
-              padding: '32px',
-              boxShadow: '0 10px 30px rgba(15, 23, 42, 0.06)',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
-              <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#ecfdf5', color: '#00b050', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <KeyRound size={22} />
-              </div>
-              <div>
-                <h2 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800, color: '#0f172a' }}>
-                  Admin Sign-In Required
-                </h2>
-                <p style={{ margin: 0, fontSize: '0.85rem', color: '#64748b' }}>
-                  Sign in with your account to view captured customer emails &amp; selections.
-                </p>
-              </div>
-            </div>
-
-            <div style={{ marginTop: '20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <Link
-                href="/login?redirect=/admin"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '8px',
-                  background: '#001f44',
-                  color: '#ffffff',
-                  textDecoration: 'none',
-                  padding: '12px 18px',
-                  borderRadius: '10px',
-                  fontWeight: 700,
-                  fontSize: '0.95rem',
-                }}
-              >
-                <LogIn size={18} /> Sign In with Account
-              </Link>
-            </div>
-
-            {adminKeyConfigured && (
-              <form onSubmit={handleVerifyAdminKey} style={{ marginTop: '24px', paddingTop: '20px', borderTop: '1px solid #e2e8f0' }}>
-                <label htmlFor="admin-key-input" style={{ display: 'block', fontSize: '0.85rem', fontWeight: 700, color: '#334155', marginBottom: '8px' }}>
-                  Or unlock with Admin Key
-                </label>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <input
-                    id="admin-key-input"
-                    type="password"
-                    value={adminKeyInput}
-                    onChange={(e) => setAdminKeyInput(e.target.value)}
-                    placeholder="Enter ADMIN_KEY"
-                    style={{
-                      flex: 1,
-                      padding: '10px 12px',
-                      borderRadius: '10px',
-                      border: '1px solid #cbd5e1',
-                      fontSize: '0.9rem',
-                    }}
-                  />
-                  <button
-                    type="submit"
-                    style={{
-                      background: '#00b050',
-                      color: '#ffffff',
-                      border: 'none',
-                      borderRadius: '10px',
-                      padding: '10px 16px',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Unlock
-                  </button>
-                </div>
-                {authError && (
-                  <p style={{ margin: '8px 0 0', fontSize: '0.85rem', color: '#dc2626', fontWeight: 600 }}>
-                    {authError}
-                  </p>
-                )}
-              </form>
-            )}
-          </div>
-        ) : (
-          <>
+        <>
             {/* Summary Cards */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '16px', marginBottom: '24px' }}>
               {[
@@ -1003,8 +1081,7 @@ export default function AdminLeadsPage() {
                 })}
               </div>
             )}
-          </>
-        )}
+        </>
       </div>
     </div>
   );
