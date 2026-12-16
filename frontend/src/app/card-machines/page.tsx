@@ -505,6 +505,11 @@ function CardMachinesContent() {
                 gap: '18px',
                 flex: 1
               }}>
+                {/* Heading at the very top of the ticket */}
+                <h3 style={{ fontSize: '1.35rem', fontWeight: 800, color: '#0f172a', margin: 0, marginTop: deal.badge ? '6px' : '0' }}>
+                  {deal.name}
+                </h3>
+
                 {/* Price stub on top of the ticket, details below */}
                 <div style={{
                   background: '#f8fafc',
@@ -587,10 +592,6 @@ function CardMachinesContent() {
                       </span>
                     )}
                   </div>
-
-                  <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: '#0f172a', marginBottom: '6px' }}>
-                    {deal.name}
-                  </h3>
 
                   <p style={{ fontSize: '0.85rem', color: '#64748b', marginBottom: '14px' }}>
                     <strong>Ideal for:</strong> {deal.bestFor}
