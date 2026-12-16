@@ -3460,6 +3460,21 @@ function hasValidAdminKey(req: Request): boolean {
   return typeof provided === 'string' && provided.trim() === configuredKey;
 }
 
+// Admin access is the ADMIN_KEY header, or a signed-in account whose email is
+// listed in ADMIN_EMAILS (comma-separated, backend env only). A normal
+// customer login must never open admin leads or Change of Tenancy documents
+// (photo ID / lease files), so req.user alone is not enough.
+function hasAdminAccess(req: AuthRequest): boolean {
+  if (hasValidAdminKey(req)) return true;
+  const email = typeof req.user?.email === 'string' ? req.user.email.trim().toLowerCase() : '';
+  if (!email) return false;
+  const adminEmails = (process.env.ADMIN_EMAILS || '')
+    .split(',')
+    .map((entry) => entry.trim().toLowerCase())
+    .filter(Boolean);
+  return adminEmails.includes(email);
+}
+
 function formatComparisonLead(record: any) {
   const input = (record.inputData || {}) as Record<string, any>;
   const results = (record.results || {}) as Record<string, any>;
@@ -3569,22 +3584,22 @@ export async function verifyAdminAccess(req: AuthRequest, res: Response) {
   if (hasValidAdminKey(req)) {
     return res.json({ authorized: true, mode: 'admin_key' });
   }
-  if (req.user) {
-    return res.json({ authorized: true, mode: 'user_session', email: req.user.email });
+  if (hasAdminAccess(req)) {
+    return res.json({ authorized: true, mode: 'admin_email', email: req.user?.email });
   }
   return res.status(401).json({
     authorized: false,
     adminKeyConfigured: Boolean(configuredKey),
-    error: 'Invalid admin key or missing signed-in session.'
+    error: 'Invalid admin key. A normal customer login does not open the admin panel.'
   });
 }
 router.post('/admin/verify', optionalAuth, verifyAdminAccess);
 
 export async function getAdminLeads(req: AuthRequest, res: Response) {
   const configuredKey = process.env.ADMIN_KEY?.trim();
-  if (!hasValidAdminKey(req) && !req.user) {
+  if (!hasAdminAccess(req)) {
     return res.status(401).json({
-      error: 'Admin authentication required. Sign in or provide a valid Admin Key.',
+      error: 'Admin authentication required. Provide a valid Admin Key.',
       adminKeyConfigured: Boolean(configuredKey)
     });
   }
@@ -3634,9 +3649,9 @@ export async function getAdminLeads(req: AuthRequest, res: Response) {
 router.get('/admin/leads', optionalAuth, getAdminLeads);
 
 // Download one document attached to a Change of Tenancy lead. Same admin
-// auth as the leads list (admin key header or signed-in session).
+// auth as the leads list (admin key header or ADMIN_EMAILS account).
 export async function downloadAdminLeadDocument(req: AuthRequest, res: Response) {
-  if (!hasValidAdminKey(req) && !req.user) {
+  if (!hasAdminAccess(req)) {
     return res.status(401).json({ error: 'Admin authentication required.' });
   }
   const leadId = String(req.params.id || '');
