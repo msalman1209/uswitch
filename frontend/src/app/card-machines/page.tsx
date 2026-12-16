@@ -3,12 +3,13 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { 
-  CreditCard, CheckCircle2, Star, Shield, ArrowRight, 
+import {
+  CreditCard, CheckCircle2, Star, Shield, ArrowRight,
   Sparkles, Wifi, BatteryCharging, Clock, ChevronDown, Check, Building, RefreshCw
 } from 'lucide-react';
 
 import { API_BASE } from '@/lib/api';
+import { BUSINESS_TYPES, BUSINESS_TYPE_GROUPS } from '@/lib/businessTypes';
 
 interface CardDeal {
   id: string;
@@ -45,13 +46,13 @@ const CARD_DEALS: CardDeal[] = [
     provider: 'Dojo',
     type: 'Portable',
     typeLabel: 'Portable & Mobile',
-    badge: 'Best Blended Rate',
+    badge: 'Most Popular',
     popular: true,
     rate: '1.2% blended',
-    monthlyFee: '£0/mo',
+    monthlyFee: '£20/mo',
     ratePct: 1.2,
     ratePerTxnPence: 5,
-    monthlyFeeGbp: 0,
+    monthlyFeeGbp: 20,
     payoutTime: 'Next day, 7 days a week',
     contract: '12 months, then rolling',
     connectivity: 'Free 4G SIM + Wi-Fi',
@@ -71,12 +72,12 @@ const CARD_DEALS: CardDeal[] = [
     provider: 'Teya',
     type: 'Portable',
     typeLabel: 'Portable & Mobile',
-    badge: 'No Monthly Fee',
-    rate: 'From 1.59%',
-    monthlyFee: '£0/mo',
-    ratePct: 1.59,
+    badge: 'Most Popular',
+    rate: 'From 1% FLAT',
+    monthlyFee: '£15/mo + VAT',
+    ratePct: 1.0,
     ratePerTxnPence: 0,
-    monthlyFeeGbp: 0,
+    monthlyFeeGbp: 18,
     lowVolumeFeeGbp: 29.99,
     lowVolumeThresholdGbp: 2500,
     payoutTime: 'Next day by 9am (incl. weekends)',
@@ -98,13 +99,12 @@ const CARD_DEALS: CardDeal[] = [
     provider: 'Paynt',
     type: 'Portable',
     typeLabel: 'Portable & Mobile',
-    badge: 'Rates on Application',
-    rate: 'Custom rate',
-    monthlyFee: 'On application',
-    ratePct: 0,
+    badge: 'Credit 0.8% · Debit 0.6%',
+    rate: '0.8% credit · 0.6% debit',
+    monthlyFee: '£25/mo',
+    ratePct: 0.7,
     ratePerTxnPence: 0,
-    monthlyFeeGbp: null,
-    quoteOnly: true,
+    monthlyFeeGbp: 25,
     payoutTime: 'Per your agreement',
     contract: 'Per agreement',
     connectivity: '4G + Wi-Fi (terminal dependent)',
@@ -112,6 +112,7 @@ const CARD_DEALS: CardDeal[] = [
       'Card terminals, SoftPOS & mobile payments',
       'Virtual terminal, payment links & recurring payments',
       'Payment gateway, APIs & e-commerce plugins',
+      'Credit cards 0.8%, debit cards 0.6%',
       'Free setup and support on the e-commerce gateway'
     ],
     bestFor: 'Retail, hospitality & service businesses'
@@ -123,9 +124,9 @@ const CARD_DEALS: CardDeal[] = [
     type: 'Portable',
     typeLabel: 'Portable & Mobile',
     badge: 'Free First Terminal',
-    rate: '1.25% blended',
+    rate: '1% blended',
     monthlyFee: '£0/mo',
-    ratePct: 1.25,
+    ratePct: 1.0,
     ratePerTxnPence: 0,
     monthlyFeeGbp: 0,
     minMonthlyGbp: 25,
@@ -136,7 +137,7 @@ const CARD_DEALS: CardDeal[] = [
     reviews: '1,461 Trustpilot reviews',
     features: [
       'First terminal free; extra terminals £14/mo',
-      '1.25% under £10k/mo turnover; Amex 1.9%; custom above £10k',
+      '1% blended; Amex 1.9%; custom rate above £10k/mo turnover',
       '£25 monthly processing minimum (card fees count towards it)',
       'No rental, no PCI charge, no hidden fees'
     ],
@@ -149,9 +150,9 @@ const CARD_DEALS: CardDeal[] = [
     type: 'Countertop',
     typeLabel: 'Countertop & Portable',
     badge: 'Same-Day Settlement',
-    rate: '1.3% flat',
+    rate: '0.55% flat With No Rental Charges',
     monthlyFee: '£0/mo',
-    ratePct: 1.3,
+    ratePct: 0.55,
     ratePerTxnPence: 0,
     monthlyFeeGbp: 0,
     payoutTime: 'Same day to Zeller Account; next business day to bank',
@@ -184,38 +185,12 @@ export default function CardMachinesPage() {
 
 function CardMachinesContent() {
   const searchParams = useSearchParams();
-  // Navbar dropdown topic: relevant hero content for the selected option
+  // Navbar dropdown topic: pre-select the matching terminal filter
+  // (the blue hero that showed topic text was removed).
   const topic = searchParams.get('topic') || 'all';
-  const heroContent = topic === 'countertop'
-    ? {
-        badge: 'Countertop Card Terminals',
-        title: <>Countertop terminals. <span style={{ color: '#00b050' }}>Fast checkout, lower fees.</span></>,
-        subtitle: <>Fixed till-point terminals for shops, cafes and salons — contactless, Apple & Google Pay built in, with rates from <strong style={{ color: '#ffffff' }}>1.2%</strong> and next-day settlement.</>,
-      }
-    : topic === 'portable'
-    ? {
-        badge: 'Portable & Mobile Card Readers',
-        title: <>Take payments anywhere. <span style={{ color: '#00b050' }}>Wi-Fi & 4G readers.</span></>,
-        subtitle: <>Portable readers for tableside, doorstep and on-the-go payments — no wires, no fixed till, with rates from <strong style={{ color: '#ffffff' }}>1.2%</strong> and next-day settlement.</>,
-      }
-    : topic === 'next-day-payouts'
-    ? {
-        badge: 'Next-Day Payouts',
-        title: <>Get paid tomorrow. <span style={{ color: '#00b050' }}>Every single day.</span></>,
-        subtitle: <>Compare card machines with <strong style={{ color: '#ffffff' }}>next-day settlement</strong> — including weekends with selected providers — so your takings hit your account fast, with no hidden merchant fees.</>,
-      }
-    : topic === 'virtual-pos'
-    ? {
-        badge: 'Virtual POS & Payment Links',
-        title: <>Phone & online payments. <span style={{ color: '#00b050' }}>No terminal needed.</span></>,
-        subtitle: <>Take secure card payments over the phone, by payment link or through your website with a virtual terminal — ideal for bookings, deposits and e-commerce.</>,
-      }
-    : {
-        badge: 'UK Merchant Services & POS Comparison',
-        title: <>Cut your card machine fees. <span style={{ color: '#00b050' }}>Boost your margins.</span></>,
-        subtitle: <>Compare the UK&apos;s top card machines from Teya, Dojo, Paynt, Shift4 and Zeller. Rates from <strong style={{ color: '#ffffff' }}>1.2%</strong> blended, with <strong style={{ color: '#ffffff' }}>next-day settlement</strong> and no hidden merchant fees.</>,
-      };
-  const [filterType, setFilterType] = useState<string>('All');
+  const [filterType, setFilterType] = useState<string>(
+    topic === 'countertop' ? 'Countertop' : topic === 'portable' ? 'Portable' : topic === 'virtual-pos' ? 'Virtual' : 'All'
+  );
   const [quoteModalOpen, setQuoteModalOpen] = useState(false);
   const [selectedDealForQuote, setSelectedDealForQuote] = useState<CardDeal | null>(null);
   const [quoteSubmitted, setQuoteSubmitted] = useState(false);
@@ -250,8 +225,7 @@ function CardMachinesContent() {
     const a = Number(params.get('avgTxn'));
     if (Number.isFinite(a) && a > 0) { setAvgTxn(a); prefilled = true; }
     const b = params.get('businessType');
-    const businessTypes = ['Retail Shop', 'Restaurant / Cafe / Pub', 'Hair & Beauty Salon', 'Trades & Services', 'Taxi & Transport', 'Online & E-commerce'];
-    if (b && businessTypes.includes(b)) { setCalcBusinessType(b); prefilled = true; }
+    if (b && BUSINESS_TYPES.includes(b)) { setCalcBusinessType(b); prefilled = true; }
     if (prefilled) setCalcCollapsed(true);
   }, []);
 
@@ -281,6 +255,10 @@ function CardMachinesContent() {
     .map((d) => ({ ...d, estMonthly: estimateMonthlyCost(d) }))
     .sort((a, b) => (a.estMonthly ?? Infinity) - (b.estMonthly ?? Infinity));
   const cheapestId = sortedDeals.find((d) => d.estMonthly !== null)?.id ?? null;
+  // Teya is always shown first; the rest stay cheapest-first.
+  const displayDeals = [...sortedDeals].sort((a, b) =>
+    a.provider === 'Teya' ? -1 : b.provider === 'Teya' ? 1 : 0
+  );
 
   // Only offer filter buttons for terminal types we actually list.
   const filterTypes = ['All', ...Array.from(new Set(CARD_DEALS.map((d) => d.type)))];
@@ -342,51 +320,13 @@ function CardMachinesContent() {
 
   return (
     <div style={{ background: '#f8fafc', minHeight: '100vh', paddingBottom: '80px' }}>
-      
-      {/* Hero Header */}
-      <section style={{ 
-        background: 'linear-gradient(180deg, #06162c 0%, #0d223f 100%)', 
-        color: '#ffffff', 
-        padding: '56px 0 64px',
-        position: 'relative'
-      }}>
-        <div className="container" style={{ maxWidth: '1100px' }}>
-          <div className="hero-grid" style={calcCollapsed ? { gridTemplateColumns: '1fr' } : undefined}>
-            <div style={calcCollapsed ? { maxWidth: '720px' } : undefined}>
-              <div style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                background: 'rgba(255, 255, 255, 0.1)',
-                padding: '6px 14px',
-                borderRadius: '999px',
-                fontSize: '0.825rem',
-                fontWeight: 600,
-                color: '#a78bfa',
-                marginBottom: '20px',
-                border: '1px solid rgba(255, 255, 255, 0.15)'
-              }}>
-                <CreditCard size={15} /> {heroContent.badge}
-              </div>
 
-              <h1 style={{ fontSize: 'clamp(2rem, 4vw, 3rem)', fontWeight: 800, lineHeight: 1.15, marginBottom: '16px', color: '#ffffff' }}>
-                {heroContent.title}
-              </h1>
-
-              <p style={{ fontSize: '1.05rem', color: '#cbd5e1', lineHeight: 1.6, marginBottom: '28px' }}>
-                {heroContent.subtitle}
-              </p>
-
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '20px', color: '#cbd5e1', fontSize: '0.875rem', fontWeight: 600 }}>
-                <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><CheckCircle2 size={16} color="#00b050" /> Next-Day Settlement</span>
-                <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><CheckCircle2 size={16} color="#00b050" /> Contactless, Apple & Google Pay</span>
-                <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><CheckCircle2 size={16} color="#00b050" /> No Hidden PCI / Exit Fees</span>
-              </div>
-            </div>
-
-            {/* Cost Calculator — in the hero so the comparison starts on the main page.
+      {/* Calculator (blue hero removed at Muhammad's request) */}
+      <section style={{ padding: '28px 0 4px' }}>
+        <div className="container" style={{ maxWidth: '1240px' }}>
+          {/* Cost Calculator — in the hero so the comparison starts on the main page.
                 Hidden when arriving from the homepage tab with details already added. */}
-            {!calcCollapsed && (
+          {!calcCollapsed && (
             <div className="hero-calc-card">
               <h2 style={{ fontSize: '1.15rem', fontWeight: 800, color: '#0f172a', marginBottom: '6px' }}>
                 Work out your cheapest machine
@@ -445,26 +385,26 @@ function CardMachinesContent() {
                     onChange={(e) => setCalcBusinessType(e.target.value)}
                     style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }}
                   >
-                    <option>Retail Shop</option>
-                    <option>Restaurant / Cafe / Pub</option>
-                    <option>Hair & Beauty Salon</option>
-                    <option>Trades & Services</option>
-                    <option>Taxi & Transport</option>
-                    <option>Online & E-commerce</option>
+                    {BUSINESS_TYPE_GROUPS.map((group) => (
+                      <optgroup key={group.label} label={group.label}>
+                        {group.types.map((type) => (
+                          <option key={type} value={type}>{type}</option>
+                        ))}
+                      </optgroup>
+                    ))}
                   </select>
                 </div>
               </div>
               <p style={{ fontSize: '0.78rem', color: '#94a3b8', marginTop: '12px', marginBottom: 0 }}>
-                Estimates use the headline rates shown. Paynt is quote-only, so it has no estimate. Teya adds £29.99 in months under £2,500 turnover; Shift4 has a £25 monthly processing minimum. Your actual rate may vary.
+                Estimates use the headline rates shown. Paynt estimate uses 0.7% (midpoint of 0.8% credit / 0.6% debit). Teya adds £29.99 in months under £2,500 turnover; Shift4 has a £25 monthly processing minimum. Your actual rate may vary.
               </p>
             </div>
-            )}
-          </div>
+          )}
         </div>
       </section>
 
       {/* Filter Tabs & Content */}
-      <div className="container" style={{ maxWidth: '1100px', marginTop: '-24px', position: 'sticky', top: '84px', zIndex: 10 }}>
+      <div className="container" style={{ maxWidth: '1240px', marginTop: '20px', position: 'sticky', top: '84px', zIndex: 10 }}>
         <div style={{
           background: '#ffffff',
           borderRadius: '16px',
@@ -525,9 +465,9 @@ function CardMachinesContent() {
           </button>
         </div>
 
-        {/* Deals Cards List */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          {sortedDeals.map((deal) => (
+        {/* Deals as tickets — 3 in a line on desktop */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', gap: '22px', alignItems: 'stretch' }}>
+          {displayDeals.map((deal) => (
             <div
               key={deal.id}
               style={{
@@ -536,7 +476,9 @@ function CardMachinesContent() {
                 border: deal.popular ? '2px solid #00b050' : '1px solid #e2e8f0',
                 padding: '24px',
                 boxShadow: '0 4px 16px rgba(0,0,0,0.04)',
-                position: 'relative'
+                position: 'relative',
+                display: 'flex',
+                flexDirection: 'column'
               }}
             >
               {deal.badge && (
@@ -558,68 +500,23 @@ function CardMachinesContent() {
               )}
 
               <div style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-                gap: '24px',
-                alignItems: 'center'
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '18px',
+                flex: 1
               }}>
-                {/* Column 1: Provider & Basic Details */}
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', marginTop: deal.badge ? '6px' : '0' }}>
-                    <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#8b5cf6', background: '#f5f3ff', padding: '3px 8px', borderRadius: '6px' }}>
-                      {deal.typeLabel}
-                    </span>
-                    {deal.rating != null && (
-                      <span style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.8rem', color: '#64748b', fontWeight: 600 }}>
-                        <Star size={13} fill="#eab308" color="#eab308" /> {deal.rating} ({deal.reviews})
-                      </span>
-                    )}
-                  </div>
-
-                  <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: '#0f172a', marginBottom: '6px' }}>
-                    {deal.name}
-                  </h3>
-
-                  <p style={{ fontSize: '0.85rem', color: '#64748b', marginBottom: '14px' }}>
-                    <strong>Ideal for:</strong> {deal.bestFor}
-                  </p>
-
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', fontSize: '0.8rem', color: '#475569' }}>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                      <Clock size={14} color="#00b050" /> {deal.payoutTime}
-                    </span>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                      <Wifi size={14} color="#0284c7" /> {deal.connectivity}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Column 2: Features list */}
-                <div>
-                  <div style={{ fontSize: '0.825rem', fontWeight: 700, color: '#0f172a', marginBottom: '8px' }}>
-                    Key Features & Inclusions:
-                  </div>
-                  <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    {deal.features.map((feat, i) => (
-                      <li key={i} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.825rem', color: '#334155' }}>
-                        <Check size={14} color="#00b050" style={{ flexShrink: 0 }} />
-                        <span>{feat}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                {/* Column 3: Pricing & Action Button */}
+                {/* Price stub on top of the ticket, details below */}
                 <div style={{
                   background: '#f8fafc',
                   padding: '20px',
                   borderRadius: '12px',
                   border: deal.id === cheapestId ? '2px solid #00b050' : '1px solid #e2e8f0',
+                  borderBottom: '2px dashed #cbd5e1',
                   textAlign: 'center',
                   display: 'flex',
                   flexDirection: 'column',
                   justifyContent: 'center',
-                  gap: '10px'
+                  gap: '10px',
                 }}>
                   {deal.id === cheapestId && (
                     <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#16a34a', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
@@ -678,6 +575,52 @@ function CardMachinesContent() {
                     Select Terminal <ArrowRight size={16} />
                   </button>
                 </div>
+                {/* Column 1: Provider & Basic Details */}
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', marginTop: deal.badge ? '6px' : '0' }}>
+                    <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#8b5cf6', background: '#f5f3ff', padding: '3px 8px', borderRadius: '6px' }}>
+                      {deal.typeLabel}
+                    </span>
+                    {deal.rating != null && (
+                      <span style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.8rem', color: '#64748b', fontWeight: 600 }}>
+                        <Star size={13} fill="#eab308" color="#eab308" /> {deal.rating} ({deal.reviews})
+                      </span>
+                    )}
+                  </div>
+
+                  <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: '#0f172a', marginBottom: '6px' }}>
+                    {deal.name}
+                  </h3>
+
+                  <p style={{ fontSize: '0.85rem', color: '#64748b', marginBottom: '14px' }}>
+                    <strong>Ideal for:</strong> {deal.bestFor}
+                  </p>
+
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', fontSize: '0.8rem', color: '#475569' }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                      <Clock size={14} color="#00b050" /> {deal.payoutTime}
+                    </span>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                      <Wifi size={14} color="#0284c7" /> {deal.connectivity}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Column 2: Features list */}
+                <div>
+                  <div style={{ fontSize: '0.825rem', fontWeight: 700, color: '#0f172a', marginBottom: '8px' }}>
+                    Key Features & Inclusions:
+                  </div>
+                  <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    {deal.features.map((feat, i) => (
+                      <li key={i} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.825rem', color: '#334155' }}>
+                        <Check size={14} color="#00b050" style={{ flexShrink: 0 }} />
+                        <span>{feat}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
               </div>
             </div>
           ))}
@@ -700,7 +643,7 @@ function CardMachinesContent() {
                 ✓ Low Blended Rates
               </div>
               <p style={{ fontSize: '0.875rem', color: '#64748b', lineHeight: 1.5 }}>
-                Rates from 1.2% blended (Dojo) to 1.59% flat (Teya) — a big drop from the 1.75% pay-as-you-go rates most small businesses pay.
+                Rates from 0.6% on debit cards (Paynt) and 1% blended (Shift4) — a big drop from the 1.75% pay-as-you-go rates most small businesses pay.
               </p>
             </div>
             <div>
@@ -821,12 +764,13 @@ function CardMachinesContent() {
                           fontSize: '0.85rem'
                         }}
                       >
-                        <option>Retail Shop</option>
-                        <option>Restaurant / Cafe / Pub</option>
-                        <option>Hair & Beauty Salon</option>
-                        <option>Trades & Services</option>
-                        <option>Taxi & Transport</option>
-                        <option>Online & E-commerce</option>
+                        {BUSINESS_TYPE_GROUPS.map((group) => (
+                          <optgroup key={group.label} label={group.label}>
+                            {group.types.map((type) => (
+                              <option key={type} value={type}>{type}</option>
+                            ))}
+                          </optgroup>
+                        ))}
                       </select>
                     </div>
 

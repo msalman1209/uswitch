@@ -8,6 +8,7 @@ import {
   Shield, ChevronRight, Building, Home
 } from 'lucide-react';
 import PostcodeLocationPicker from '@/components/PostcodeLocationPicker';
+import { BUSINESS_TYPE_GROUPS } from '@/lib/businessTypes';
 
 export default function HomePage() {
   const router = useRouter();
@@ -235,12 +236,13 @@ export default function HomePage() {
                       onChange={(e) => setCardBusinessType(e.target.value)}
                       style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }}
                     >
-                      <option>Retail Shop</option>
-                      <option>Restaurant / Cafe / Pub</option>
-                      <option>Hair & Beauty Salon</option>
-                      <option>Trades & Services</option>
-                      <option>Taxi & Transport</option>
-                      <option>Online & E-commerce</option>
+                      {BUSINESS_TYPE_GROUPS.map((group) => (
+                        <optgroup key={group.label} label={group.label}>
+                          {group.types.map((type) => (
+                            <option key={type} value={type}>{type}</option>
+                          ))}
+                        </optgroup>
+                      ))}
                     </select>
                   </div>
                   {cardError && (
