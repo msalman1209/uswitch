@@ -58,6 +58,9 @@ export default function Header() {
     router.refresh();
   };
 
+  // No website navbar on the admin route — the admin panel has its own sidebar.
+  if (pathname?.startsWith('/admin')) return null;
+
   return (
     <header className="header-wrapper">
       {/* Top Banner Bar */}
