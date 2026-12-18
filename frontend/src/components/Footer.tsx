@@ -1,7 +1,14 @@
+'use client';
+
 import React from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 
 export default function Footer() {
+  const pathname = usePathname();
+  // No website footer on the admin route either.
+  if (pathname?.startsWith('/admin')) return null;
+
   return (
     <footer className="footer-wrapper">
       <div className="container">
