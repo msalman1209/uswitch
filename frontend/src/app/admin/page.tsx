@@ -25,6 +25,8 @@ import {
   Phone,
   Wifi,
   Download,
+  LayoutDashboard,
+  ExternalLink,
 } from 'lucide-react';
 
 import { API_BASE, parseJsonResponse } from '@/lib/api';
@@ -267,6 +269,7 @@ export default function AdminLeadsPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | 'residential' | 'business' | 'with_email'>('all');
   const [expandedId, setExpandedId] = useState<string | number | null>(null);
+  const [activeSection, setActiveSection] = useState<'all' | (typeof LEAD_SECTIONS)[number]['key']>('all');
 
   const fetchLeads = useCallback(async (overrideAdminKey?: string) => {
     setLoading(true);
@@ -565,89 +568,149 @@ export default function AdminLeadsPage() {
   }
 
 
+  const sectionCounts: Record<string, number> = {
+    all: leads.length,
+    energy: stats.home + stats.business,
+    'gas-quote': stats.gasQuote,
+    broadband: stats.broadband,
+    'card-machine': stats.cardMachine,
+    'change-of-tenancy': stats.changeOfTenancy,
+  };
+  const sectionIcons: Record<string, React.ReactNode> = {
+    all: <LayoutDashboard size={18} />,
+    energy: <Zap size={18} />,
+    'gas-quote': <Flame size={18} />,
+    broadband: <Wifi size={18} />,
+    'card-machine': <CreditCard size={18} />,
+    'change-of-tenancy': <KeyRound size={18} />,
+  };
+  const navItems = [
+    { key: 'all' as const, title: 'Dashboard' },
+    ...LEAD_SECTIONS.map((sec) => ({ key: sec.key as typeof activeSection, title: sec.title })),
+  ];
+  const activeTitle = activeSection === 'all' ? 'Dashboard — All Leads' : LEAD_SECTIONS.find((sec) => sec.key === activeSection)?.title;
+
   return (
-    <div style={{ minHeight: '100vh', background: '#f8fafc', paddingBottom: '64px' }}>
-      {/* Top Banner */}
-      <div
-        style={{
-          background: 'linear-gradient(135deg, #001f44 0%, #0a346e 100%)',
-          color: '#ffffff',
-          padding: '36px 20px',
-          borderBottom: '1px solid rgba(255,255,255,0.1)',
-        }}
-      >
-        <div style={{ maxWidth: '1240px', margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
-          <div>
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', background: 'rgba(0, 176, 80, 0.2)', border: '1px solid rgba(0, 176, 80, 0.45)', color: '#86efac', fontSize: '0.8rem', fontWeight: 700, padding: '4px 12px', borderRadius: '999px', marginBottom: '10px' }}>
-              <ShieldCheck size={14} /> ADMIN PORTAL
+    <div className="admin-shell">
+      <style>{`
+        .admin-shell { display: flex; min-height: 100vh; background: #f8fafc; }
+        .admin-sidebar { width: 264px; flex-shrink: 0; background: linear-gradient(180deg, #001f44 0%, #0a346e 100%); color: #ffffff; padding: 24px 16px; position: sticky; top: 0; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; box-sizing: border-box; }
+        .admin-main { flex: 1; min-width: 0; padding: 28px; box-sizing: border-box; }
+        .admin-nav-btn { display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px 12px; border-radius: 10px; border: none; background: transparent; color: #cbd5e1; font-weight: 700; font-size: 0.92rem; cursor: pointer; text-align: left; }
+        .admin-nav-btn:hover { background: rgba(255,255,255,0.08); color: #ffffff; }
+        .admin-nav-btn.active { background: #00b050; color: #ffffff; }
+        .admin-nav-count { margin-left: auto; background: rgba(255,255,255,0.16); color: #ffffff; font-size: 0.76rem; font-weight: 800; padding: 2px 9px; border-radius: 999px; }
+        .admin-nav-btn.active .admin-nav-count { background: rgba(255,255,255,0.28); }
+        @media (max-width: 860px) {
+          .admin-shell { flex-direction: column; }
+          .admin-sidebar { width: 100%; height: auto; position: static; padding: 16px; }
+          .admin-main { padding: 18px 14px; }
+        }
+      `}</style>
+
+      {/* Sidebar — everything is controlled from here */}
+      <aside className="admin-sidebar">
+        <div style={{ padding: '2px 8px 18px' }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', background: 'rgba(0,176,80,0.2)', border: '1px solid rgba(0,176,80,0.45)', color: '#86efac', fontSize: '0.74rem', fontWeight: 700, padding: '4px 11px', borderRadius: '999px', marginBottom: '10px' }}>
+            <ShieldCheck size={13} /> ADMIN PORTAL
+          </div>
+          <div style={{ fontSize: '1.25rem', fontWeight: 800, lineHeight: 1.25 }}>NexGen Power Solutions</div>
+          <div style={{ color: '#94a3b8', fontSize: '0.84rem', marginTop: '4px' }}>Customer leads &amp; comparisons</div>
+        </div>
+
+        <div style={{ fontSize: '0.72rem', fontWeight: 800, letterSpacing: '0.08em', color: '#7d93b2', padding: '6px 12px 4px' }}>SECTIONS</div>
+        {navItems.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            className={`admin-nav-btn${activeSection === item.key ? ' active' : ''}`}
+            onClick={() => setActiveSection(item.key)}
+          >
+            {sectionIcons[item.key]}
+            <span>{item.title}</span>
+            <span className="admin-nav-count">{sectionCounts[item.key] ?? 0}</span>
+          </button>
+        ))}
+
+        <div style={{ fontSize: '0.72rem', fontWeight: 800, letterSpacing: '0.08em', color: '#7d93b2', padding: '16px 12px 4px' }}>FILTER</div>
+        {[
+          { key: 'all', label: 'All Leads' },
+          { key: 'with_email', label: 'With Email' },
+          { key: 'residential', label: 'Home' },
+          { key: 'business', label: 'Business' },
+        ].map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            className={`admin-nav-btn${typeFilter === tab.key ? ' active' : ''}`}
+            onClick={() => setTypeFilter(tab.key as any)}
+          >
+            <span style={{ width: 18, textAlign: 'center' }}>{typeFilter === tab.key ? '●' : '○'}</span>
+            <span>{tab.label}</span>
+          </button>
+        ))}
+
+        <div style={{ marginTop: 'auto', paddingTop: '20px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          {signedInEmail && (
+            <div style={{ fontSize: '0.82rem', color: '#cbd5e1', background: 'rgba(255,255,255,0.08)', padding: '10px 12px', borderRadius: '10px', wordBreak: 'break-all' }}>
+              Signed in<br /><strong style={{ color: '#ffffff' }}>{signedInEmail}</strong>
             </div>
-            <h1 style={{ fontSize: '1.9rem', fontWeight: 800, margin: 0, letterSpacing: '-0.02em' }}>
-              Customer Leads &amp; Comparisons
-            </h1>
-            <p style={{ color: '#cbd5e1', marginTop: '6px', marginBottom: 0, fontSize: '0.95rem' }}>
-              Every energy, broadband, card-machine, gas-quote &amp; change-of-tenancy submission with captured email, phone and full selections.
+          )}
+          <button type="button" className="admin-nav-btn" onClick={() => fetchLeads()} disabled={loading}>
+            <RefreshCw size={18} /><span>{loading ? 'Refreshing…' : 'Refresh Leads'}</span>
+          </button>
+          <Link href="/" className="admin-nav-btn" style={{ textDecoration: 'none', boxSizing: 'border-box' }}>
+            <ExternalLink size={18} /><span>View Website</span>
+          </Link>
+          <button type="button" className="admin-nav-btn" onClick={handleAdminLogout}>
+            <LogOut size={18} /><span>Logout</span>
+          </button>
+          {source && <div style={{ fontSize: '0.74rem', color: '#7d93b2', padding: '2px 12px' }}>Data source: {source}</div>}
+        </div>
+      </aside>
+
+      {/* Main content */}
+      <main className="admin-main">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '14px', marginBottom: '22px' }}>
+          <div>
+            <h1 style={{ margin: 0, fontSize: '1.6rem', fontWeight: 800, color: '#0f172a' }}>{activeTitle}</h1>
+            <p style={{ margin: '4px 0 0', color: '#64748b', fontSize: '0.92rem' }}>
+              {activeSection === 'all'
+                ? 'Every energy, gas-quote, broadband, card-machine & change-of-tenancy submission, section by section.'
+                : LEAD_SECTIONS.find((sec) => sec.key === activeSection)?.blurb}
             </p>
           </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-            {signedInEmail && (
-              <span style={{ fontSize: '0.85rem', color: '#e2e8f0', background: 'rgba(255,255,255,0.1)', padding: '8px 12px', borderRadius: '10px' }}>
-                Signed in: <strong>{signedInEmail}</strong>
-              </span>
-            )}
-            <button
-              onClick={handleAdminLogout}
-              style={{
-                display: 'inline-flex', alignItems: 'center', gap: '8px',
-                background: 'rgba(255,255,255,0.1)', color: '#ffffff',
-                border: '1px solid rgba(255,255,255,0.35)', borderRadius: '10px',
-                padding: '10px 16px', fontWeight: 700, cursor: 'pointer', fontSize: '0.9rem',
-              }}
-            >
-              <LogOut size={16} /> Logout
-            </button>
-            <button
-              onClick={() => fetchLeads()}
-              disabled={loading}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                background: '#00b050',
-                color: '#ffffff',
-                border: 'none',
-                borderRadius: '10px',
-                padding: '10px 16px',
-                fontWeight: 700,
-                cursor: 'pointer',
-                fontSize: '0.9rem',
-              }}
-            >
-              <RefreshCw size={16} /> {loading ? 'Refreshing...' : 'Refresh'}
-            </button>
+          <div style={{ position: 'relative', flex: '1 1 260px', maxWidth: '420px' }}>
+            <Search size={17} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search name, email, phone, postcode, business..."
+              style={{ width: '100%', padding: '11px 14px 11px 38px', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '0.9rem', boxSizing: 'border-box', background: '#ffffff' }}
+            />
           </div>
         </div>
-      </div>
 
-      <div style={{ maxWidth: '1240px', margin: '0 auto', padding: '28px 20px' }}>
         <>
-            {/* Section summary — tap a card to jump to that section */}
+            {/* Section summary (dashboard only) — tap a card to open that section */}
+            {activeSection === 'all' && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '16px', marginBottom: '24px' }}>
               {[
-                { label: 'Total Leads', value: stats.total, color: '#001f44', target: null as string | null },
-                { label: 'Energy', value: stats.home + stats.business, color: '#3730a3', target: 'section-energy' },
-                { label: 'Gas Quotes', value: stats.gasQuote, color: '#b45309', target: 'section-gas-quote' },
-                { label: 'Broadband', value: stats.broadband, color: '#ea580c', target: 'section-broadband' },
-                { label: 'Card Machines', value: stats.cardMachine, color: '#be185d', target: 'section-card-machine' },
-                { label: 'Change of Tenancy', value: stats.changeOfTenancy, color: '#166534', target: 'section-change-of-tenancy' },
+                { label: 'Total Leads', value: stats.total, color: '#001f44', target: 'all' as const },
+                { label: 'Energy', value: stats.home + stats.business, color: '#3730a3', target: 'energy' as const },
+                { label: 'Gas Quotes', value: stats.gasQuote, color: '#b45309', target: 'gas-quote' as const },
+                { label: 'Broadband', value: stats.broadband, color: '#ea580c', target: 'broadband' as const },
+                { label: 'Card Machines', value: stats.cardMachine, color: '#be185d', target: 'card-machine' as const },
+                { label: 'Change of Tenancy', value: stats.changeOfTenancy, color: '#166534', target: 'change-of-tenancy' as const },
               ].map((card) => (
                 <button
                   key={card.label}
                   type="button"
-                  onClick={() => card.target && document.getElementById(card.target)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                  onClick={() => setActiveSection(card.target)}
                   style={{
                     background: '#ffffff', borderRadius: '14px', border: '1px solid #e2e8f0',
-                    padding: '18px 20px', textAlign: 'left', cursor: card.target ? 'pointer' : 'default',
+                    padding: '18px 20px', textAlign: 'left', cursor: 'pointer',
                   }}
                 >
                   <div style={{ fontSize: '0.82rem', fontWeight: 600, color: '#64748b' }}>{card.label}</div>
@@ -656,73 +719,7 @@ export default function AdminLeadsPage() {
               ))}
             </div>
 
-            {/* Search & Filter Controls */}
-            <div
-              style={{
-                background: '#ffffff',
-                borderRadius: '14px',
-                border: '1px solid #e2e8f0',
-                padding: '16px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: '12px',
-                marginBottom: '20px',
-              }}
-            >
-              <div style={{ position: 'relative', flex: '1 1 280px', maxWidth: '460px' }}>
-                <Search size={17} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search by email, postcode, address, or supplier..."
-                  style={{
-                    width: '100%',
-                    padding: '10px 14px 10px 38px',
-                    borderRadius: '10px',
-                    border: '1px solid #cbd5e1',
-                    fontSize: '0.9rem',
-                  }}
-                />
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                {[
-                  { key: 'all', label: 'All' },
-                  { key: 'with_email', label: 'With Email' },
-                  { key: 'residential', label: 'Home Energy' },
-                  { key: 'business', label: 'Business Energy' },
-                ].map((tab) => {
-                  const active = typeFilter === tab.key;
-                  return (
-                    <button
-                      key={tab.key}
-                      onClick={() => setTypeFilter(tab.key as any)}
-                      style={{
-                        padding: '8px 14px',
-                        borderRadius: '999px',
-                        border: active ? '1px solid #001f44' : '1px solid #cbd5e1',
-                        background: active ? '#001f44' : '#ffffff',
-                        color: active ? '#ffffff' : '#334155',
-                        fontWeight: 700,
-                        fontSize: '0.84rem',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {tab.label}
-                    </button>
-                  );
-                })}
-                {source && (
-                  <span style={{ fontSize: '0.78rem', color: '#64748b', marginLeft: '6px' }}>
-                    Source: {source}
-                  </span>
-                )}
-              </div>
-
-            </div>
+            )}
 
             {fetchError && (
               <div style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', padding: '14px 18px', borderRadius: '12px', marginBottom: '18px', fontWeight: 600 }}>
@@ -737,7 +734,7 @@ export default function AdminLeadsPage() {
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '40px' }}>
-                {LEAD_SECTIONS.map((section) => {
+                {LEAD_SECTIONS.filter((section) => activeSection === 'all' || section.key === activeSection).map((section) => {
                   const sectionLeads = filteredLeads.filter((l) => (l.type || 'energy') === section.key);
                   return (
                     <section key={section.key} id={`section-${section.key}`} style={{ scrollMarginTop: '90px' }}>
@@ -1177,7 +1174,7 @@ export default function AdminLeadsPage() {
               </div>
             )}
         </>
-      </div>
+      </main>
     </div>
   );
 }
