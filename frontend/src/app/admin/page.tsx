@@ -71,7 +71,19 @@ interface AdminLead {
   contractEndDate: string | null;
   signatoryName: string | null;
   signatoryRole: string | null;
+  mpan?: string | null;
   mprn?: string | null;
+  currentPlanName?: string | null;
+  currentProvider?: string | null;
+  contractStatus?: string | null;
+  setupCost?: number | null;
+  providerName?: string | null;
+  planName?: string | null;
+  terminalName?: string | null;
+  monthlyTurnover?: string | null;
+  monthlyTurnoverValue?: number | null;
+  avgTransactionValue?: number | null;
+  authorised?: boolean | null;
   leadSource?: string | null;
   gasQuoteReason?: string | null;
   moveType?: string | null;
@@ -145,6 +157,97 @@ function formatDateTime(iso?: string) {
   });
 }
 
+// One section per service, always in this sequence on the admin page.
+const LEAD_SECTIONS = [
+  { key: 'energy', title: 'Energy', color: '#3730a3', bg: '#eef2ff', blurb: 'Gas & electricity comparisons and switches' },
+  { key: 'gas-quote', title: 'Gas Quotes', color: '#92400e', bg: '#fffbeb', blurb: 'Manual gas quote requests (no live tariffs returned)' },
+  { key: 'broadband', title: 'Broadband', color: '#9a3412', bg: '#fff7ed', blurb: 'Broadband deal quote requests' },
+  { key: 'card-machine', title: 'Card Machines', color: '#9d174d', bg: '#fdf2f8', blurb: 'Card terminal quote requests' },
+  { key: 'change-of-tenancy', title: 'Change of Tenancy (COT)', color: '#166534', bg: '#f0fdf4', blurb: 'Move-in / move-out requests with documents' },
+] as const;
+
+// Every saved detail for a lead, in proper sequence: who, where, what they
+// asked for, then the deal/documents. Empty values are skipped.
+function leadDetailRows(lead: AdminLead): Array<[string, string]> {
+  const rows: Array<[string, string | null | undefined]> = [
+    ['Lead ID', `#${lead.id}`],
+    ['Submitted', formatDateTime(lead.createdAt)],
+    ['Name', lead.userName],
+    ['Email', lead.email],
+    ['Phone', lead.phone],
+    ['Customer Type', lead.isBusiness ? 'Business' : 'Home'],
+    ['Business Name', lead.businessName],
+    ['Business Type', lead.businessType],
+    ['Company Number', lead.companyNumber],
+    ['VAT Number', lead.vatNumber],
+    ['Sector', lead.sector],
+    ['Signatory', lead.signatoryName ? `${lead.signatoryName}${lead.signatoryRole ? ` (${lead.signatoryRole})` : ''}` : null],
+    ['Postcode', lead.postcode],
+    ['Address', lead.address],
+  ];
+  const type = lead.type || 'energy';
+  if (type === 'energy' || type === 'gas-quote') {
+    rows.push(
+      ['Fuel', formatFuelLabel(lead.fuelType)],
+      ['Electricity Supplier', lead.elecSupplier],
+      ['Gas Supplier', lead.gasSupplier],
+      ['Current Plan', lead.currentPlanName],
+      ['Payment Method', lead.paymentMethod ? formatPaymentLabel(lead.paymentMethod) : null],
+      ['Property / Business Size', lead.propertySize ? formatPropertyLabel(lead.propertySize, lead.isBusiness) : null],
+      ['Usage Type', lead.usageType],
+      ['Electricity Usage', lead.elecUsage ? `${Number(lead.elecUsage).toLocaleString()} kWh/yr` : null],
+      ['Gas Usage', lead.gasUsage ? `${Number(lead.gasUsage).toLocaleString()} kWh/yr` : null],
+      ['MPAN (Electricity Meter)', lead.mpan],
+      ['MPRN (Gas Meter)', lead.mprn],
+      ['Contract End / Renewal', lead.contractEndDate],
+      ['Tariffs Quoted', lead.dealsCount ? String(lead.dealsCount) : null],
+      ['Top Deal', lead.topDeal ? `${lead.topDeal.supplierName} — ${lead.topDeal.planName}` : null],
+      ['Top Deal Price', lead.topDeal ? `£${Number(lead.topDeal.costMonthly).toFixed(2)}/mo · £${Number(lead.topDeal.costAnnual).toFixed(2)}/yr` : null],
+      ['Baseline', lead.baselineMonthly ? `£${lead.baselineMonthly}/mo` : null],
+      ['Gas Quote Reason', lead.gasQuoteReason],
+    );
+  } else if (type === 'broadband') {
+    rows.push(
+      ['Current Provider', lead.currentProvider],
+      ['Contract Status', lead.contractStatus],
+      ['Chosen Provider', lead.providerName || lead.topDeal?.providerName],
+      ['Chosen Plan', lead.planName || lead.topDeal?.planName],
+      ['Speed', lead.topDeal?.speedMbps != null ? `${lead.topDeal.speedMbps} Mbps` : null],
+      ['Monthly Price', lead.topDeal ? `£${Number(lead.topDeal.costMonthly).toFixed(2)}/mo` : null],
+      ['Setup Cost', lead.setupCost != null ? `£${Number(lead.setupCost).toFixed(2)}` : null],
+      ['Contract Length', lead.topDeal?.contractLength != null ? `${lead.topDeal.contractLength} months` : null],
+    );
+  } else if (type === 'card-machine') {
+    rows.push(
+      ['Monthly Card Turnover', lead.monthlyTurnover || (lead.monthlyTurnoverValue != null ? `£${Number(lead.monthlyTurnoverValue).toLocaleString()}/mo` : null)],
+      ['Average Transaction', lead.avgTransactionValue != null ? `£${lead.avgTransactionValue}` : null],
+      ['Chosen Provider', lead.providerName || lead.topDeal?.providerName],
+      ['Chosen Terminal', lead.terminalName || lead.topDeal?.planName],
+      ['Transaction Rate', lead.topDeal?.rate],
+      ['Monthly Fee', lead.topDeal?.monthlyFee],
+      ['Estimated Cost', lead.topDeal?.estMonthlyCost != null ? `£${Number(lead.topDeal.estMonthlyCost).toFixed(2)}/mo` : null],
+    );
+  } else if (type === 'change-of-tenancy') {
+    rows.push(
+      ['Move Type', lead.moveType === 'move-out' ? 'Moving Out' : lead.moveType === 'move-in' ? 'Moving In' : lead.moveType],
+      ['Move Date', lead.moveDate],
+      ['Services', (lead.services || []).join(', ') || null],
+      ['Electricity Meter Reading', lead.elecReading],
+      ['Current Electricity Supplier', lead.elecSupplier],
+      ['Gas Meter Reading', lead.gasReading],
+      ['Current Gas Supplier', lead.gasSupplier],
+      ['Broadband Provider', lead.broadbandProvider],
+      ['Landlord / Agent', lead.landlordName],
+      ['Landlord Contact', lead.landlordContact],
+      ['Notes', lead.cotNotes],
+      ['Authorised NexGen to Act', lead.authorised ? 'Yes' : null],
+      ['Documents', (lead.cotDocuments || []).map((d) => `${d.kind.replace(/-/g, ' ')} (${d.fileName})`).join(', ') || null],
+    );
+  }
+  rows.push(['Lead Source', lead.leadSource]);
+  return rows.filter((r): r is [string, string] => Boolean(r[1] && String(r[1]).trim()));
+}
+
 export default function AdminLeadsPage() {
   const [leads, setLeads] = useState<AdminLead[]>([]);
   const [source, setSource] = useState<string>('');
@@ -163,7 +266,6 @@ export default function AdminLeadsPage() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | 'residential' | 'business' | 'with_email'>('all');
-  const [categoryFilter, setCategoryFilter] = useState<'all' | 'energy' | 'broadband' | 'card-machine' | 'gas-quote' | 'change-of-tenancy'>('all');
   const [expandedId, setExpandedId] = useState<string | number | null>(null);
 
   const fetchLeads = useCallback(async (overrideAdminKey?: string) => {
@@ -328,8 +430,6 @@ export default function AdminLeadsPage() {
   const filteredLeads = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return leads.filter((lead) => {
-      const category = lead.type || 'energy';
-      if (categoryFilter !== 'all' && category !== categoryFilter) return false;
       if (typeFilter === 'residential' && lead.isBusiness) return false;
       if (typeFilter === 'business' && !lead.isBusiness) return false;
       if (typeFilter === 'with_email' && !lead.email) return false;
@@ -358,7 +458,7 @@ export default function AdminLeadsPage() {
 
       return haystack.includes(q);
     });
-  }, [leads, searchQuery, typeFilter, categoryFilter]);
+  }, [leads, searchQuery, typeFilter]);
 
   const stats = useMemo(() => {
     const total = leads.length;
@@ -531,30 +631,28 @@ export default function AdminLeadsPage() {
 
       <div style={{ maxWidth: '1240px', margin: '0 auto', padding: '28px 20px' }}>
         <>
-            {/* Summary Cards */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '16px', marginBottom: '24px' }}>
+            {/* Section summary — tap a card to jump to that section */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '16px', marginBottom: '24px' }}>
               {[
-                { label: 'Total Comparisons', value: stats.total, color: '#001f44' },
-                { label: 'Emails Captured', value: stats.withEmail, color: '#00b050' },
-                { label: 'Home Energy Leads', value: stats.home, color: '#0284c7' },
-                { label: 'Business Energy Leads', value: stats.business, color: '#7c3aed' },
-                { label: 'Broadband Leads', value: stats.broadband, color: '#ea580c' },
-                { label: 'Card Machine Leads', value: stats.cardMachine, color: '#be185d' },
-                { label: 'Gas Quote Leads', value: stats.gasQuote, color: '#b45309' },
-                { label: 'Change of Tenancy', value: stats.changeOfTenancy, color: '#166534' },
+                { label: 'Total Leads', value: stats.total, color: '#001f44', target: null as string | null },
+                { label: 'Energy', value: stats.home + stats.business, color: '#3730a3', target: 'section-energy' },
+                { label: 'Gas Quotes', value: stats.gasQuote, color: '#b45309', target: 'section-gas-quote' },
+                { label: 'Broadband', value: stats.broadband, color: '#ea580c', target: 'section-broadband' },
+                { label: 'Card Machines', value: stats.cardMachine, color: '#be185d', target: 'section-card-machine' },
+                { label: 'Change of Tenancy', value: stats.changeOfTenancy, color: '#166534', target: 'section-change-of-tenancy' },
               ].map((card) => (
-                <div
+                <button
                   key={card.label}
+                  type="button"
+                  onClick={() => card.target && document.getElementById(card.target)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
                   style={{
-                    background: '#ffffff',
-                    borderRadius: '14px',
-                    border: '1px solid #e2e8f0',
-                    padding: '18px 20px',
+                    background: '#ffffff', borderRadius: '14px', border: '1px solid #e2e8f0',
+                    padding: '18px 20px', textAlign: 'left', cursor: card.target ? 'pointer' : 'default',
                   }}
                 >
                   <div style={{ fontSize: '0.82rem', fontWeight: 600, color: '#64748b' }}>{card.label}</div>
                   <div style={{ fontSize: '1.8rem', fontWeight: 800, color: card.color, marginTop: '4px' }}>{card.value}</div>
-                </div>
+                </button>
               ))}
             </div>
 
@@ -624,37 +722,6 @@ export default function AdminLeadsPage() {
                 )}
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', flexBasis: '100%' }}>
-                <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#64748b' }}>Category:</span>
-                {[
-                  { key: 'all', label: 'All Categories' },
-                  { key: 'energy', label: 'Energy' },
-                  { key: 'broadband', label: 'Broadband' },
-                  { key: 'card-machine', label: 'Card Machines' },
-                  { key: 'gas-quote', label: 'Gas Quotes' },
-                  { key: 'change-of-tenancy', label: 'Change of Tenancy' },
-                ].map((tab) => {
-                  const active = categoryFilter === tab.key;
-                  return (
-                    <button
-                      key={tab.key}
-                      onClick={() => setCategoryFilter(tab.key as any)}
-                      style={{
-                        padding: '8px 14px',
-                        borderRadius: '999px',
-                        border: active ? '1px solid #00b050' : '1px solid #cbd5e1',
-                        background: active ? '#00b050' : '#ffffff',
-                        color: active ? '#ffffff' : '#334155',
-                        fontWeight: 700,
-                        fontSize: '0.84rem',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {tab.label}
-                    </button>
-                  );
-                })}
-              </div>
             </div>
 
             {fetchError && (
@@ -668,13 +735,26 @@ export default function AdminLeadsPage() {
               <div style={{ background: '#ffffff', borderRadius: '14px', border: '1px solid #e2e8f0', padding: '48px', textAlign: 'center', color: '#64748b', fontWeight: 600 }}>
                 Loading customer submissions...
               </div>
-            ) : filteredLeads.length === 0 ? (
-              <div style={{ background: '#ffffff', borderRadius: '14px', border: '1px solid #e2e8f0', padding: '48px', textAlign: 'center', color: '#64748b' }}>
-                No matching comparison submissions found yet.
-              </div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                {filteredLeads.map((lead) => {
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '40px' }}>
+                {LEAD_SECTIONS.map((section) => {
+                  const sectionLeads = filteredLeads.filter((l) => (l.type || 'energy') === section.key);
+                  return (
+                    <section key={section.key} id={`section-${section.key}`} style={{ scrollMarginTop: '90px' }}>
+                      <div style={{ display: 'flex', alignItems: 'baseline', gap: '12px', flexWrap: 'wrap', marginBottom: '14px' }}>
+                        <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800, color: section.color }}>{section.title}</h2>
+                        <span style={{ background: section.bg, color: section.color, fontWeight: 800, fontSize: '0.82rem', padding: '3px 11px', borderRadius: '999px' }}>
+                          {sectionLeads.length} {sectionLeads.length === 1 ? 'lead' : 'leads'}
+                        </span>
+                        <span style={{ color: '#64748b', fontSize: '0.86rem' }}>{section.blurb}</span>
+                      </div>
+                      {sectionLeads.length === 0 ? (
+                        <div style={{ background: '#ffffff', borderRadius: '14px', border: '1px dashed #cbd5e1', padding: '26px', textAlign: 'center', color: '#94a3b8', fontWeight: 600 }}>
+                          No {section.title} leads yet.
+                        </div>
+                      ) : (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                          {sectionLeads.map((lead) => {
                   const isExpanded = expandedId === lead.id;
                   return (
                     <div
@@ -1057,11 +1137,20 @@ export default function AdminLeadsPage() {
                           }}
                         >
                           {isExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-                          {isExpanded ? 'Hide Raw Payload' : 'View Full Selection Payload'}
+                          {isExpanded ? 'Hide Full Details' : 'View Full Details'}
                         </button>
                       </div>
 
                       {isExpanded && (
+                        <>
+                        <div style={{ marginTop: '10px', border: '1px solid #e2e8f0', borderRadius: '12px', overflow: 'hidden' }}>
+                          {leadDetailRows(lead).map(([label, value], i) => (
+                            <div key={label} style={{ display: 'grid', gridTemplateColumns: 'minmax(150px, 240px) 1fr', gap: '12px', padding: '10px 14px', background: i % 2 ? '#f8fafc' : '#ffffff', fontSize: '0.88rem' }}>
+                              <span style={{ fontWeight: 700, color: '#64748b' }}>{label}</span>
+                              <span style={{ fontWeight: 600, color: '#0f172a', wordBreak: 'break-word' }}>{value}</span>
+                            </div>
+                          ))}
+                        </div>
                         <pre
                           style={{
                             marginTop: '8px',
@@ -1075,8 +1164,14 @@ export default function AdminLeadsPage() {
                         >
                           {JSON.stringify(lead.inputData || lead, null, 2)}
                         </pre>
+                        </>
                       )}
                     </div>
+                  );
+                          })}
+                        </div>
+                      )}
+                    </section>
                   );
                 })}
               </div>
