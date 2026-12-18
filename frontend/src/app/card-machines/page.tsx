@@ -249,7 +249,12 @@ function CardMachinesContent() {
 
   const filteredDeals = filterType === 'All'
     ? CARD_DEALS
-    : CARD_DEALS.filter(d => d.type === filterType || d.typeLabel.includes(filterType));
+    : filterType === 'Virtual'
+      // No listed terminal is type "Virtual" — Paynt is the deal that
+      // offers a virtual terminal / payment links, so show that one
+      // instead of an empty deals section.
+      ? CARD_DEALS.filter(d => d.features.some(f => /virtual terminal/i.test(f)))
+      : CARD_DEALS.filter(d => d.type === filterType || d.typeLabel.includes(filterType));
 
   const sortedDeals = [...filteredDeals]
     .map((d) => ({ ...d, estMonthly: estimateMonthlyCost(d) }))
@@ -627,6 +632,12 @@ function CardMachinesContent() {
           ))}
         </div>
 
+        {displayDeals.length === 0 && (
+          <p style={{ textAlign: 'center', color: '#64748b', marginTop: '32px' }}>
+            No terminals match this filter yet — tap All Terminals to see every deal.
+          </p>
+        )}
+
         {/* Informational Guidance Box */}
         <div style={{
           marginTop: '48px',
@@ -644,7 +655,7 @@ function CardMachinesContent() {
                 ✓ Low Blended Rates
               </div>
               <p style={{ fontSize: '0.875rem', color: '#64748b', lineHeight: 1.5 }}>
-                Rates from 0.6% on debit cards (Paynt) and 1% blended (Shift4) — a big drop from the 1.75% pay-as-you-go rates most small businesses pay.
+                Rates from 0.55% flat (Zeller), 0.6% on debit cards (Paynt) and 1% flat/blended (Teya and Shift4) — a big drop from the 1.75% pay-as-you-go rates most small businesses pay.
               </p>
             </div>
             <div>
@@ -660,7 +671,7 @@ function CardMachinesContent() {
                 ✓ No Monthly Fee Options
               </div>
               <p style={{ fontSize: '0.875rem', color: '#64748b', lineHeight: 1.5 }}>
-                Teya, Shift4 and Zeller charge £0 a month in plan fees — you only pay when you take a payment, with no rental on most plans.
+                Shift4 and Zeller charge £0 a month in plan fees — you only pay when you take a payment. Teya is £15/mo + VAT, Dojo £20/mo and Paynt £25/mo.
               </p>
             </div>
           </div>
